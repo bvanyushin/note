@@ -6,40 +6,8 @@ Console Note Manager - Daemon Entry Point
 import argparse
 import sys
 
-from note_manager.storage.json_storage import JsonStorageBackend
-from note_manager.core.note_manager import NoteManager
-from note_manager.config.path_manager import PathManager
-from note_manager.config.app_config_manager import AppConfigManager
-from note_manager.config.sync_state_manager import SyncStateManager
-from note_manager.config.daemon_state_manager import DaemonStateManager
-from note_manager.core.sync_manager import SyncManager
-from note_manager.sync.telegram_sync import TelegramSyncProvider
-from note_manager.daemon.sync_daemon import SyncDaemon
+from note_manager.di.service_configurator import ServiceConfigurator
 from note_manager.cli.daemon_cli import DaemonCLI
-
-
-def setup_storage(app_config_manager: AppConfigManager) -> JsonStorageBackend:
-    """Setup storage backend from configuration"""
-    storage_config = app_config_manager.get_storage_config()
-    file_path = storage_config.get('file_path')
-    return JsonStorageBackend(file_path)
-
-
-def setup_sync_manager(note_manager: NoteManager, app_config_manager: AppConfigManager, sync_state_manager: SyncStateManager) -> SyncManager:
-    """Setup sync manager with enabled providers"""
-    sync_manager = SyncManager(note_manager, app_config_manager, sync_state_manager)
-    
-    # Register Telegram provider if configured
-    telegram_config = app_config_manager.get_sync_provider_config('telegram')
-    if telegram_config and telegram_config.get('enabled'):
-        bot_token = telegram_config.get('bot_token')
-        allowed_user_id = telegram_config.get('allowed_user_id')
-        
-        if bot_token and allowed_user_id:
-            telegram_provider = TelegramSyncProvider(bot_token, allowed_user_id)
-            sync_manager.register_provider('telegram', telegram_provider)
-    
-    return sync_manager
 
 
 def main():
@@ -55,17 +23,9 @@ def main():
     
     args = parser.parse_args()
     
-    # Initialize components
-    path_manager = PathManager()
-    app_config_manager = AppConfigManager(path_manager)
-    sync_state_manager = SyncStateManager(path_manager)
-    daemon_state_manager = DaemonStateManager(path_manager)
-    
-    storage = setup_storage(app_config_manager)
-    note_manager = NoteManager(storage)
-    sync_manager = setup_sync_manager(note_manager, app_config_manager, sync_state_manager)
-    sync_daemon = SyncDaemon(sync_manager, app_config_manager, daemon_state_manager)
-    daemon_cli = DaemonCLI(sync_daemon)
+    # Initialize components via DI container
+    container = ServiceConfigurator.create_configured_container()
+    daemon_cli = container.get(DaemonCLI)
     
     # Handle commands
     if getattr(args, '?'):

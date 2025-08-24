@@ -6,60 +6,24 @@ Console Note Manager - Main Entry Point
 import argparse
 import sys
 
-from .storage.json_storage import JsonStorageBackend
-from .core.note_manager import NoteManager
-from .config.path_manager import PathManager
-from .config.app_config_manager import AppConfigManager
-from .config.sync_state_manager import SyncStateManager
-from .core.sync_manager import SyncManager
-from .sync.telegram_sync import TelegramSyncProvider
+from .di.service_configurator import ServiceConfigurator
 from .cli.note_cli import NoteCLI
-
-
-def setup_storage(app_config_manager: AppConfigManager) -> JsonStorageBackend:
-    """Setup storage backend from configuration"""
-    storage_config = app_config_manager.get_storage_config()
-    file_path = storage_config.get('file_path')
-    return JsonStorageBackend(file_path)
-
-
-def setup_sync_manager(note_manager: NoteManager, app_config_manager: AppConfigManager, sync_state_manager: SyncStateManager) -> SyncManager:
-    """Setup sync manager with enabled providers"""
-    sync_manager = SyncManager(note_manager, app_config_manager, sync_state_manager)
-    
-    # Register Telegram provider if configured
-    telegram_config = app_config_manager.get_sync_provider_config('telegram')
-    if telegram_config and telegram_config.get('enabled'):
-        bot_token = telegram_config.get('bot_token')
-        allowed_user_id = telegram_config.get('allowed_user_id')
-        
-        if bot_token and allowed_user_id:
-            telegram_provider = TelegramSyncProvider(bot_token, allowed_user_id)
-            sync_manager.register_provider('telegram', telegram_provider)
-    
-    return sync_manager
 
 
 def main():
     """Main entry point for note CLI"""
+    # Initialize components via DI container
+    container = ServiceConfigurator.create_configured_container()
+    cli = container.get(NoteCLI)
+    
     if len(sys.argv) == 1:
-        NoteCLI(None).show_help()
+        cli.show_help()
         return
     
     # Handle help flag
     if sys.argv[1] == '-?':
-        NoteCLI(None).show_help()
+        cli.show_help()
         return
-    
-    # Initialize components
-    path_manager = PathManager()
-    app_config_manager = AppConfigManager(path_manager)
-    sync_state_manager = SyncStateManager(path_manager)
-    
-    storage = setup_storage(app_config_manager)
-    note_manager = NoteManager(storage)
-    sync_manager = setup_sync_manager(note_manager, app_config_manager, sync_state_manager)
-    cli = NoteCLI(note_manager, sync_manager)
     
     # Handle direct note addition (shorthand)
     if len(sys.argv) == 2 and not sys.argv[1].startswith('-') and sys.argv[1] not in ['list', 'today', 'week', 'sync', 'status']:
