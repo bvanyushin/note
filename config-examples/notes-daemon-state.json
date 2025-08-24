@@ -1,0 +1,8 @@
+{
+  "pid": null,
+  "started_at": null,
+  "config_loaded_at": null,
+  "sync_interval": 10,
+  "status": "not_started",
+  "active_providers": []
+}

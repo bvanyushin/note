@@ -1,43 +1,82 @@
 # Console Note Manager
 
-A simple, fast console-based note-taking tool designed for busy managers and developers who need to capture thoughts quickly and find them easily later.
+A modular, extensible note-taking system designed for busy managers and developers. Features a clean command-line interface, Telegram bot integration, and background sync capabilities.
 
 ## Features
 
-- **Lightning Fast**: Add notes in seconds from your terminal
+- **Lightning Fast**: Add notes in seconds from terminal or Telegram
 - **Smart Time Navigation**: View notes by day, week, or time offsets
 - **Multi-line Support**: Capture detailed notes with proper formatting
 - **Powerful Search**: Find notes by content or date
 - **Week View**: See your notes organized by day with empty days shown
-- **Extensible**: JSON storage format ready for future integrations
+- **Telegram Integration**: Send messages to your bot to create notes automatically
+- **Background Sync**: Daemon automatically syncs from multiple sources
+- **Modular Architecture**: Extensible design for new storage and sync providers
+- **Warning System**: Alerts for sync issues, unauthorized access, and stale data
+
+## Architecture
+
+The application follows a clean, modular architecture:
+
+```
+note_manager/
+├── models/note.py              # Note data model
+├── storage/                    # Storage backends (JSON, future: SQLite, Cloud)
+├── sync/                       # Sync providers (Telegram, future: WhatsApp, Slack)
+├── core/                       # Business logic and configuration
+├── cli/                        # Command-line interfaces
+├── formatting/                 # Output formatting
+├── daemon/                     # Background sync daemon
+└── main.py                     # Main entry point
+```
 
 ## Installation
 
-1. **Download the script**:
-   ```bash
-   curl -o note.py https://raw.githubusercontent.com/yourrepo/note-manager/main/note.py
-   chmod +x note.py
-   ```
+### Quick Install (Recommended)
+```bash
+# Clone the repository
+git clone https://github.com/yourrepo/note-manager.git
+cd note-manager
 
-2. **Make it globally accessible** (optional but recommended):
-   ```bash
-   # Option 1: Symlink to your PATH
-   sudo ln -s $(pwd)/note.py /usr/local/bin/note
-   
-   # Option 2: Copy to your PATH
-   sudo cp note.py /usr/local/bin/note
-   
-   # Option 3: Add alias to your shell config
-   echo 'alias note="python3 /path/to/note.py"' >> ~/.bashrc
-   ```
+# Run the installation script
+./install.sh
+```
 
-3. **Verify installation**:
-   ```bash
-   note -?
-   ```
+The installation script will:
+- Make scripts executable
+- Create global `note` and `note-daemon` commands
+- Verify installation
+- Show quick start instructions
+
+### Manual Installation
+If you prefer manual setup:
+```bash
+# Make scripts executable
+chmod +x note.py note-daemon.py
+
+# Create global symlinks
+sudo ln -sf $(pwd)/note.py /usr/local/bin/note
+sudo ln -sf $(pwd)/note-daemon.py /usr/local/bin/note-daemon
+```
+
+### Verify Installation
+```bash
+note -?                  # Show note commands help
+note-daemon -?          # Show daemon commands help
+which note               # Should show /usr/local/bin/note
+which note-daemon        # Should show /usr/local/bin/note-daemon
+```
+
+### Uninstallation
+To completely remove Note Manager:
+```bash
+./uninstall.sh
+```
+The uninstall script will remove commands and optionally clean up your data.
 
 ## Quick Start
 
+### Basic Note Taking
 ```bash
 # Add a quick note
 note "Remember to review the deployment pipeline"
@@ -55,71 +94,87 @@ note today
 note week
 ```
 
+### Telegram Bot Setup (Optional)
+
+1. **Create a Telegram Bot**:
+   - Message [@BotFather](https://t.me/botfather) on Telegram
+   - Create a new bot with `/newbot`
+   - Save the bot token
+
+2. **Get Your User ID**:
+   - Message [@userinfobot](https://t.me/userinfobot) to get your user ID
+
+3. **Configure the App**:
+   ```bash
+   # Copy config template (done automatically by install.sh)
+   mkdir -p ~/.note-app-files
+   cp config-examples/notes-config.json ~/.note-app-files/notes-config.json
+   
+   # Edit with your credentials
+   nano ~/.note-app-files/notes-config.json
+   
+   # Set enabled: true and add your bot_token and allowed_user_id
+   ```
+
+4. **Start Background Sync**:
+   ```bash
+   note-daemon --start     # Start daemon
+   note-daemon --status    # Check status
+   ```
+
+5. **Test Integration**:
+   - Send a message to your bot on Telegram
+   - Run `note sync` or wait for daemon to sync
+   - Check with `note today`
+
 ## Usage
 
-### Adding Notes
+### Core Note Commands
 
 ```bash
-# Quick single-line note
-note "Your note here"
+# Adding Notes
+note "Your note here"                    # Quick shorthand
+note add "Multi-line note with
+proper formatting"                       # Explicit add command
 
-# Multi-line note with formatting
-note add "Project status update:
-✅ Authentication module completed
-🔄 Payment integration in progress  
-⏳ UI redesign pending approval"
+# Viewing Notes
+note list                                # Recent notes (last 20)
+note today                              # Today's notes
+note today~1                            # Yesterday's notes
+note today~3                            # Notes from 3 days ago
+note week                               # Current week (Monday-Sunday)
+note week~1                             # Last week
+note week~2                             # 2 weeks ago
 
-# Both commands support multi-line input
-note "Line 1
-Line 2
-Line 3"
+# Searching
+note search "meeting"                    # Search by content
+note search "standup"                   # Case-insensitive search
+note filter --date 2025-08-23          # Filter by specific date
+
+# Sync Commands (NEW)
+note sync                               # Sync all enabled providers
+note sync --provider telegram          # Sync specific provider only
+note status                             # Show sync status and warnings
+
+# Help
+note -?                                 # Show help
 ```
 
-### Viewing Notes
+### Daemon Commands (NEW)
 
 ```bash
-# Recent notes (last 20)
-note list
-
-# Today's notes
-note today
-
-# Yesterday's notes  
-note today~1
-
-# Notes from 3 days ago
-note today~3
-
-# Current week (Monday-Sunday)
-note week
-
-# Last week
-note week~1
-
-# 2 weeks ago
-note week~2
-```
-
-### Searching Notes
-
-```bash
-# Search by content
-note search "meeting"
-note search "standup"
-
-# Filter by specific date
-note filter --date 2025-08-23
-```
-
-### Getting Help
-
-```bash
-note -?
+# Daemon Control
+note-daemon --start                     # Start background sync
+note-daemon --stop                      # Stop daemon
+note-daemon --restart                   # Restart (picks up config changes)
+note-daemon --status                    # Show daemon status
+note-daemon --start --interval 5        # Start with custom interval (5 minutes)
+note-daemon -?                          # Show daemon help
 ```
 
 ## Output Examples
 
-### Today's Notes
+### Today's Notes with Sync Warnings
 ```
 # Today (Friday 2025-08-23)
 
@@ -129,6 +184,8 @@ note -?
          - Discussed Q4 roadmap
          - Need to hire 2 frontend developers
          - Design system review next week
+
+⚠️  Telegram sync stale (last: 14:30)
 ```
 
 ### Week View
@@ -156,12 +213,50 @@ note -?
 
 ## Sunday 08-24
 — no notes
-
 ```
+
+### Sync Status
+```
+✓ All sync providers healthy
+
+# Or when there are issues:
+Sync Status:
+
+  ⚠️  Telegram sync stale (last: 14:30)
+  🗑️  Telegram has 3 old messages (>48h)
+```
+
+## Configuration
+
+### Main Configuration (`~/.note-app-files/notes-config.json`)
+```json
+{
+  "storage": {
+    "type": "json",
+    "file_path": "~/.note-app-files/notes.json"
+  },
+  "sync_providers": {
+    "telegram": {
+      "enabled": true,
+      "bot_token": "your_bot_token_here",
+      "allowed_user_id": 123456789,
+      "sync_interval_minutes": 10,
+      "sync_staleness_multiplier": 1.5
+    }
+  }
+}
+```
+
+### File Organization
+All app files are stored in `~/.note-app-files/` directory:
+- **`notes-config.json`**: Main configuration (edit manually)
+- **`notes-sync-state.json`**: Sync state tracking (managed by app)
+- **`notes-daemon-state.json`**: Daemon state (managed by daemon)
+- **`notes.json`**: Your actual notes data
 
 ## Data Storage
 
-Notes are stored in `~/.notes.json` in a simple, readable format:
+Notes are stored in JSON format with extensible schema:
 
 ```json
 [
@@ -174,41 +269,66 @@ Notes are stored in `~/.notes.json` in a simple, readable format:
     "context": {},
     "tags": [],
     "todo_id": null
+  },
+  {
+    "id": 2,
+    "timestamp": "2025-08-23T16:20:15.654321",
+    "content": "Meeting notes from Telegram",
+    "type": "telegram",
+    "meeting_id": null,
+    "context": {},
+    "tags": [],
+    "todo_id": null
   }
 ]
 ```
 
 ## Advanced Usage
 
-### Backup Your Notes
+### Backup & Restore
 ```bash
-# Backup
-cp ~/.notes.json ~/notes-backup-$(date +%Y%m%d).json
+# Backup all data
+tar -czf ~/note-app-backup-$(date +%Y%m%d).tar.gz ~/.note-app-files/
 
 # Restore
-cp ~/notes-backup-20250823.json ~/.notes.json
-```
-
-### Search in Raw JSON
-```bash
-# Use jq for complex queries
-cat ~/.notes.json | jq '.[] | select(.content | contains("meeting"))'
-
-# Grep for quick searches
-grep -i "keyword" ~/.notes.json
+cd ~
+tar -xzf ~/note-app-backup-20250823.tar.gz
 ```
 
 ### Integration with Other Tools
 ```bash
-# Pipe today's notes to other commands
-note today | grep -E "TODO|FIXME" | wc -l
+# Count TODO items in today's notes
+note today | grep -c "TODO"
 
-# Export notes for a date range
-# (Custom script needed - see Roadmap)
+# Export notes containing specific keywords
+note search "standup" | tee standup-notes.txt
+
+# Monitor sync status in scripts
+note status | grep -q "healthy" && echo "Sync OK" || echo "Sync Issues"
 ```
+
+### Custom Sync Intervals
+```bash
+# Different intervals for different scenarios
+note-daemon --start --interval 5     # Frequent sync (5 minutes)
+note-daemon --start --interval 30    # Battery saving (30 minutes)
+```
+
+## Warning System
+
+The app proactively warns about sync issues:
+
+1. **Sync Staleness**: When sync is overdue based on configured interval
+2. **Configuration Issues**: Missing tokens, invalid settings
+3. **Old Messages**: Telegram messages that couldn't be deleted (>48h)
+4. **Unauthorized Access**: Messages from unauthorized users
+5. **Connection Failures**: Network or API errors
+
+Warnings appear on **every** command to ensure you're aware of issues.
 
 ## Command Reference
 
+### Core Commands
 | Command | Description | Example |
 |---------|-------------|---------|
 | `note "text"` | Add note (shorthand) | `note "Quick thought"` |
@@ -220,75 +340,147 @@ note today | grep -E "TODO|FIXME" | wc -l
 | `note week~N` | Show week N weeks ago | `note week~1` |
 | `note search "text"` | Search notes | `note search "meeting"` |
 | `note filter --date DATE` | Show specific date | `note filter --date 2025-08-23` |
-| `note -?` | Show help | `note -?` |
+
+### Sync Commands (NEW)
+| Command | Description | Example |
+|---------|-------------|---------|
+| `note sync` | Sync all providers | `note sync` |
+| `note sync --provider NAME` | Sync specific provider | `note sync --provider telegram` |
+| `note status` | Show sync status | `note status` |
+
+### Daemon Commands (NEW)
+| Command | Description | Example |
+|---------|-------------|---------|
+| `note-daemon --start` | Start daemon | `note-daemon --start` |
+| `note-daemon --stop` | Stop daemon | `note-daemon --stop` |
+| `note-daemon --restart` | Restart daemon | `note-daemon --restart` |
+| `note-daemon --status` | Show daemon status | `note-daemon --status` |
+| `note-daemon --start --interval N` | Start with custom interval | `note-daemon --start --interval 5` |
 
 ## Requirements
 
-- Python 3.6+ (uses f-strings and pathlib)
-- No external dependencies required
+- **Python 3.6+** (uses f-strings and pathlib)
+- **No external dependencies** for core functionality
+- **Internet connection** for Telegram sync (optional)
+
+## Extensibility
+
+The modular architecture makes it easy to add new features:
+
+### Adding New Sync Providers
+1. Implement the `SyncProvider` interface in `sync/your_provider.py`
+2. Register the provider in `main.py`
+3. Add configuration section
+4. Zero changes to core business logic required
+
+### Adding New Storage Backends  
+1. Implement the `StorageBackend` interface in `storage/your_storage.py`
+2. Update configuration to specify new storage type
+3. Zero changes to business logic required
+
+### Example: WhatsApp Integration
+The architecture is ready for WhatsApp, Slack, Discord, or any other messaging platform integration.
+
+## Troubleshooting
+
+### Installation Issues
+```bash
+# Permission denied
+chmod +x note.py note-daemon.py
+
+# Command not found
+which note                              # Check if symlink exists
+ls -la /usr/local/bin/note             # Verify symlink
+```
+
+### Telegram Issues
+```bash
+# Test bot configuration
+note sync --provider telegram          # Try manual sync
+
+# Check bot token
+curl -s "https://api.telegram.org/bot<TOKEN>/getMe"
+
+# Check configuration
+cat ~/.note-app-files/notes-config.json | jq '.sync_providers.telegram'
+```
+
+### Daemon Issues
+```bash
+# Check daemon status
+note-daemon --status
+
+# View daemon logs (if running in foreground)
+note-daemon --start                     # Will show sync logs
+
+# Restart daemon to pick up config changes
+note-daemon --restart
+```
+
+### Sync Issues
+```bash
+# Check sync warnings
+note status
+
+# Manual sync to debug
+note sync
+
+# Check sync state
+cat ~/.note-app-files/notes-sync-state.json | jq
+```
 
 ## Roadmap
 
-### Planned Features
+### ✅ Completed (v2.0)
+- Modular architecture
+- Telegram bot integration  
+- Background sync daemon
+- Configuration system
+- Warning system
+
+### 🚀 Planned Features
+- **WhatsApp Integration**: Send notes via WhatsApp
 - **Calendar Integration**: Auto-associate notes with calendar events
-- **Todo Integration**: `note --todo "task"` creates todo items
+- **Todo Integration**: Convert notes to todo items
 - **AI Analysis**: Auto-categorization and tag suggestion
 - **Export Options**: Markdown, CSV, PDF export
 - **Project Context**: Separate note spaces for different projects
-- **Sync Support**: Cloud backup and sync across devices
+- **Cloud Storage**: Google Drive, Dropbox, iCloud sync
+- **Mobile App**: Companion mobile app
+- **Web Interface**: Browser-based note management
 
-### Possible Integrations
-- Google Calendar / Outlook calendar events
+### 🔧 Possible Integrations
+- Slack/Discord/Teams bots
+- Google Calendar / Outlook calendar
 - Todoist, Things, or other todo apps
-- Slack/Teams for sharing meeting notes
 - Git integration for project-specific notes
+- IFTTT/Zapier webhooks
+- Voice-to-text via speech recognition
 
 ## Contributing
 
-This tool is designed to be simple and focused. When contributing:
+This tool follows clean architecture principles:
 
 1. **Keep it fast** - Note addition should be instant
-2. **Maintain backwards compatibility** - Don't break existing JSON format
+2. **Maintain backwards compatibility** - Don't break existing workflows
 3. **Preserve simplicity** - Complex features should be optional
-4. **Test thoroughly** - Edge cases in date parsing, multi-line handling
+4. **Follow patterns** - Use existing interfaces for new features
+5. **Test thoroughly** - Edge cases in date parsing, sync, multi-line handling
+
+### Development Setup
+```bash
+git clone https://github.com/yourrepo/note-manager.git
+cd note-manager
+python3 -m note_manager.main -?         # Test core functionality
+python3 note-daemon.py --status         # Test daemon
+```
 
 ## License
 
 MIT License - Use it however you want, just don't blame me if your notes disappear 😉
 
-## Troubleshooting
-
-### Common Issues
-
-**"Permission denied" when running note**
-```bash
-chmod +x note.py
-```
-
-**Command not found**
-```bash
-# Check if the symlink/alias is set up correctly
-which note
-```
-
-**Notes not saving**
-```bash
-# Check permissions on home directory
-ls -la ~/.notes.json
-```
-
-**Multi-line notes not working**
-Make sure to use quotes around your multi-line text:
-```bash
-# ✅ Correct
-note "Line 1
-Line 2"
-
-# ❌ Incorrect  
-note Line 1
-Line 2
-```
-
 ---
 
-**Happy note-taking! 📝**
+**Happy note-taking! 📝🚀**
+
+*Now with superpowers via Telegram integration and background sync!*

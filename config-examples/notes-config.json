@@ -1,0 +1,15 @@
+{
+  "storage": {
+    "type": "json",
+    "file_path": "~/.note-app-files/notes.json"
+  },
+  "sync_providers": {
+    "telegram": {
+      "enabled": false,
+      "bot_token": "",
+      "allowed_user_id": null,
+      "sync_interval_minutes": 10,
+      "sync_staleness_multiplier": 1.5
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "telegram": {
+    "last_sync_time": null,
+    "last_error": null,
+    "consecutive_failures": 0,
+    "undeleted_message_ids": [],
+    "unauthorized_access_detected": [],
+    "last_update_offset": null
+  }
+}
