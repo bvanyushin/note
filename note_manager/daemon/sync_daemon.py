@@ -7,15 +7,17 @@ from datetime import datetime
 from typing import Optional
 
 from ..core.sync_manager import SyncManager
-from ..core.config_manager import ConfigManager
+from ..config.app_config_manager import AppConfigManager
+from ..config.daemon_state_manager import DaemonStateManager
 
 
 class SyncDaemon:
     """Multi-provider sync daemon"""
     
-    def __init__(self, sync_manager: SyncManager, config_manager: ConfigManager):
+    def __init__(self, sync_manager: SyncManager, app_config_manager: AppConfigManager, daemon_state_manager: DaemonStateManager):
         self.sync_manager = sync_manager
-        self.config_manager = config_manager
+        self.app_config_manager = app_config_manager
+        self.daemon_state_manager = daemon_state_manager
         self.running = False
         self.pid = None
     
@@ -25,7 +27,7 @@ class SyncDaemon:
             print("Daemon is already running")
             return
         
-        config = self.config_manager.load_config()
+        config = self.app_config_manager.load_config()
         sync_providers = config.get("sync_providers", {})
         
         active_providers = [
@@ -55,7 +57,7 @@ class SyncDaemon:
     
     def stop(self) -> None:
         """Stop daemon"""
-        daemon_state = self.config_manager.load_daemon_state()
+        daemon_state = self.daemon_state_manager.load_daemon_state()
         pid = daemon_state.get('pid')
         
         if pid and self._is_process_running(pid):
@@ -69,7 +71,7 @@ class SyncDaemon:
         
         daemon_state['status'] = 'stopped'
         daemon_state['stopped_at'] = datetime.now().isoformat()
-        self.config_manager.save_daemon_state(daemon_state)
+        self.daemon_state_manager.save_daemon_state(daemon_state)
     
     def restart(self) -> None:
         """Restart daemon"""
@@ -79,7 +81,7 @@ class SyncDaemon:
     
     def is_running(self) -> bool:
         """Check if daemon is running"""
-        daemon_state = self.config_manager.load_daemon_state()
+        daemon_state = self.daemon_state_manager.load_daemon_state()
         pid = daemon_state.get('pid')
         
         if not pid:
@@ -89,7 +91,7 @@ class SyncDaemon:
     
     def status(self) -> dict:
         """Get daemon status"""
-        daemon_state = self.config_manager.load_daemon_state()
+        daemon_state = self.daemon_state_manager.load_daemon_state()
         
         if not daemon_state:
             return {'status': 'not_started', 'message': 'Daemon has never been started'}
@@ -160,7 +162,7 @@ class SyncDaemon:
             'status': 'running',
             'active_providers': active_providers
         }
-        self.config_manager.save_daemon_state(daemon_state)
+        self.daemon_state_manager.save_daemon_state(daemon_state)
         
         # Setup signal handlers and cleanup
         self._setup_signal_handlers()
@@ -204,10 +206,10 @@ class SyncDaemon:
     def _cleanup_on_exit(self) -> None:
         """Clean up daemon state on exit"""
         self.running = False
-        daemon_state = self.config_manager.load_daemon_state()
+        daemon_state = self.daemon_state_manager.load_daemon_state()
         daemon_state['status'] = 'stopped'
         daemon_state['stopped_at'] = datetime.now().isoformat()
-        self.config_manager.save_daemon_state(daemon_state)
+        self.daemon_state_manager.save_daemon_state(daemon_state)
     
     def _setup_signal_handlers(self) -> None:
         """Setup signal handlers for graceful shutdown"""

@@ -2,30 +2,34 @@ from datetime import datetime, timedelta
 from typing import Dict, List
 
 from .note_manager import NoteManager
-from .config_manager import ConfigManager
+from ..config.app_config_manager import AppConfigManager
+from ..config.sync_state_manager import SyncStateManager
 from ..sync.base import SyncProvider, SyncResult
 
 
 class SyncManager:
     """Manages multiple sync providers"""
     
-    def __init__(self, note_manager: NoteManager, config_manager: ConfigManager):
+    def __init__(self, note_manager: NoteManager, app_config_manager: AppConfigManager, sync_state_manager: SyncStateManager):
         self.note_manager = note_manager
-        self.config_manager = config_manager
+        self.app_config_manager = app_config_manager
+        self.sync_state_manager = sync_state_manager
         self.providers: Dict[str, SyncProvider] = {}
     
     def register_provider(self, name: str, provider: SyncProvider) -> None:
         """Register a sync provider"""
         self.providers[name] = provider
         
-        # Set config manager reference for providers that need it
-        if hasattr(provider, 'config_manager'):
-            provider.config_manager = self.config_manager
+        # Set config manager references for providers that need them
+        if hasattr(provider, 'app_config_manager'):
+            provider.app_config_manager = self.app_config_manager
+        if hasattr(provider, 'sync_state_manager'):
+            provider.sync_state_manager = self.sync_state_manager
     
     def sync_all_providers(self) -> Dict[str, SyncResult]:
         """Sync all enabled providers"""
         results = {}
-        config = self.config_manager.load_config()
+        config = self.app_config_manager.load_config()
         sync_providers = config.get("sync_providers", {})
         
         for provider_name, provider_config in sync_providers.items():
@@ -54,7 +58,7 @@ class SyncManager:
                     timestamp=note.timestamp
                 )
             
-            sync_state = self.config_manager.load_sync_state()
+            sync_state = self.sync_state_manager.load_sync_state()
             if name not in sync_state:
                 sync_state[name] = {}
             
@@ -70,27 +74,27 @@ class SyncManager:
             sync_state[name]['undeleted_message_ids'] = list(new_old_ids)
             sync_state[name]['unauthorized_access_detected'] = sync_result.unauthorized_attempts
             
-            self.config_manager.save_sync_state(sync_state)
+            self.sync_state_manager.save_sync_state(sync_state)
             
             return sync_result
             
         except Exception as e:
             error_result = SyncResult([], [], [], [], str(e))
             
-            sync_state = self.config_manager.load_sync_state()
+            sync_state = self.sync_state_manager.load_sync_state()
             if name not in sync_state:
                 sync_state[name] = {}
             sync_state[name]['last_error'] = str(e)
             sync_state[name]['consecutive_failures'] = sync_state[name].get('consecutive_failures', 0) + 1
-            self.config_manager.save_sync_state(sync_state)
+            self.sync_state_manager.save_sync_state(sync_state)
             
             return error_result
     
     def get_sync_warnings(self) -> List[str]:
         """Get sync warnings for display"""
         warnings = []
-        config = self.config_manager.load_config()
-        sync_state = self.config_manager.load_sync_state()
+        config = self.app_config_manager.load_config()
+        sync_state = self.sync_state_manager.load_sync_state()
         sync_providers = config.get("sync_providers", {})
         
         for provider_name, provider_config in sync_providers.items():

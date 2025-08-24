@@ -16,7 +16,8 @@ class TelegramSyncProvider(SyncProvider):
         self.bot_token = bot_token
         self.allowed_user_id = allowed_user_id
         self.base_url = f"https://api.telegram.org/bot{bot_token}"
-        self.config_manager = None  # Will be set by sync manager
+        self.app_config_manager = None  # Will be set by sync manager
+        self.sync_state_manager = None  # Will be set by sync manager
     
     def sync_incoming(self) -> SyncResult:
         """Pull new notes from Telegram"""
@@ -80,12 +81,12 @@ class TelegramSyncProvider(SyncProvider):
                     old_message_ids.append(message_id)
             
             # Update offset in sync state to acknowledge processed updates
-            if highest_update_id is not None and self.config_manager:
-                sync_state = self.config_manager.load_sync_state()
+            if highest_update_id is not None and self.sync_state_manager:
+                sync_state = self.sync_state_manager.load_sync_state()
                 if 'telegram' not in sync_state:
                     sync_state['telegram'] = {}
                 sync_state['telegram']['last_update_offset'] = highest_update_id + 1
-                self.config_manager.save_sync_state(sync_state)
+                self.sync_state_manager.save_sync_state(sync_state)
             
             return SyncResult(
                 new_notes=new_notes,
@@ -132,8 +133,8 @@ class TelegramSyncProvider(SyncProvider):
             params = {'limit': 100}
             
             # Get last processed offset from sync state
-            if self.config_manager:
-                sync_state = self.config_manager.load_sync_state()
+            if self.sync_state_manager:
+                sync_state = self.sync_state_manager.load_sync_state()
                 telegram_state = sync_state.get('telegram', {})
                 last_offset = telegram_state.get('last_update_offset')
                 
