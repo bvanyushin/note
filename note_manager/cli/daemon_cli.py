@@ -13,7 +13,8 @@ class DaemonCLI:
 note-daemon - Sync daemon control
 
 Usage:
-  note-daemon --start              Start daemon
+  note-daemon --start              Start daemon in background
+  note-daemon --start --foreground Start daemon in foreground (for debugging)
   note-daemon --stop               Stop daemon  
   note-daemon --restart            Restart (picks up config changes)
   note-daemon --status             Show daemon status
@@ -21,17 +22,17 @@ Usage:
   note-daemon -?                   Show this help
 
 The daemon automatically syncs notes from enabled providers (like Telegram)
-at configured intervals. It runs in the background and can be controlled
-with these commands.
+at configured intervals. By default, it runs in the background as a proper
+daemon process.
 
 Configuration is read from ~/.note-app-files/notes-config.json
 """
         print(help_text.strip())
     
-    def start_daemon(self, interval: int = None):
+    def start_daemon(self, interval: int = None, foreground: bool = False):
         """Start the daemon"""
         try:
-            self.daemon.start(interval)
+            self.daemon.start(interval, foreground)
         except KeyboardInterrupt:
             print("\nDaemon stopped by user")
         except Exception as e:

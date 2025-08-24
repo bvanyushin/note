@@ -46,6 +46,7 @@ def main():
     parser.add_argument('--stop', action='store_true', help='Stop daemon')
     parser.add_argument('--restart', action='store_true', help='Restart daemon')
     parser.add_argument('--status', action='store_true', help='Show daemon status')
+    parser.add_argument('--foreground', action='store_true', help='Run in foreground (for debugging)')
     parser.add_argument('--interval', type=int, help='Override sync interval (minutes)')
     parser.add_argument('-?', action='store_true', help='Show help')
     
@@ -63,7 +64,7 @@ def main():
     if getattr(args, '?'):
         daemon_cli.show_help()
     elif args.start:
-        daemon_cli.start_daemon(args.interval)
+        daemon_cli.start_daemon(args.interval, args.foreground)
     elif args.stop:
         daemon_cli.stop_daemon()
     elif args.restart:
