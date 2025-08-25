@@ -8,6 +8,8 @@ from ..storage.json_storage import JsonStorageBackend
 from ..core.note_manager import NoteManager
 from ..core.sync_manager import SyncManager
 from ..sync.telegram_sync import TelegramSyncProvider
+from ..backup.backup_manager import BackupManager
+from ..backup.local_backup import LocalFileBackupProvider
 from ..daemon.sync_daemon import SyncDaemon
 from ..cli.note_cli import NoteCLI
 from ..cli.daemon_cli import DaemonCLI
@@ -35,6 +37,7 @@ class ServiceConfigurator:
         # Register core business services as singletons
         container.register_singleton(NoteManager, NoteManager)
         container.register_singleton(SyncManager, SyncManager)
+        container.register_singleton(BackupManager, BackupManager)
         
         # Register daemon as singleton
         container.register_singleton(SyncDaemon, SyncDaemon)
@@ -68,9 +71,20 @@ class ServiceConfigurator:
                 sync_manager.register_provider('telegram', telegram_provider)
     
     @staticmethod
+    def configure_backup_providers(container: DIContainer) -> None:
+        """Configure backup providers"""
+        backup_manager = container.get(BackupManager)
+        path_manager = container.get(PathManager)
+        
+        # Register local file backup provider
+        local_provider = LocalFileBackupProvider(path_manager)
+        backup_manager.register_provider('local', local_provider)
+    
+    @staticmethod
     def create_configured_container() -> DIContainer:
         """Create a fully configured DI container"""
         container = DIContainer()
         ServiceConfigurator.configure_services(container)
         ServiceConfigurator.configure_sync_providers(container)
+        ServiceConfigurator.configure_backup_providers(container)
         return container

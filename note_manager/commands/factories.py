@@ -1,7 +1,8 @@
 from .base import CommandRegistry
 from .note_commands import (
     AddNoteCommand, ListNotesCommand, ShowTodayCommand, ShowWeekCommand,
-    SearchNotesCommand, SyncNotesCommand, ShowStatusCommand, ShowHelpCommand
+    SearchNotesCommand, SyncNotesCommand, ShowStatusCommand, ShowHelpCommand,
+    BackupNotesCommand, RestoreNotesCommand, ListBackupsCommand, BackupStatusCommand
 )
 from .daemon_commands import (
     StartDaemonCommand, StopDaemonCommand, RestartDaemonCommand,
@@ -9,7 +10,7 @@ from .daemon_commands import (
 )
 
 
-def create_note_command_registry(note_manager, sync_manager) -> CommandRegistry:
+def create_note_command_registry(note_manager, sync_manager, backup_manager) -> CommandRegistry:
     """Create and configure command registry for note CLI"""
     registry = CommandRegistry()
     
@@ -21,6 +22,9 @@ def create_note_command_registry(note_manager, sync_manager) -> CommandRegistry:
     registry.register('search', SearchNotesCommand(note_manager, sync_manager))
     registry.register('sync', SyncNotesCommand(sync_manager))
     registry.register('status', ShowStatusCommand(sync_manager))
+    registry.register('backup', BackupNotesCommand(backup_manager))
+    registry.register('restore', RestoreNotesCommand(backup_manager))
+    registry.register('backups', ListBackupsCommand(backup_manager))
     registry.register('help', ShowHelpCommand(registry))
     
     return registry

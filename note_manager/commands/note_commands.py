@@ -5,6 +5,7 @@ from .base import Command
 from ..core.note_manager import NoteManager
 from ..core.sync_manager import SyncManager
 from ..formatting.output_formatter import OutputFormatter
+from ..backup.backup_manager import BackupManager
 
 
 class SyncWarningMixin:
@@ -232,6 +233,9 @@ Usage:
   note sync                        Sync all enabled providers
   note sync --provider telegram   Sync specific provider
   note status                      Show sync status
+  note backup                      Create backup of notes and config
+  note restore                     Restore from backup (interactive)
+  note backups                     List available backups
   note -?                          Show this help
 
 Examples:
@@ -249,3 +253,143 @@ Configuration stored in: ~/.note-app-files/
     
     def get_description(self) -> str:
         return "Show help message"
+
+
+class BackupNotesCommand(Command):
+    """Command to backup notes and configuration"""
+    
+    def __init__(self, backup_manager: BackupManager):
+        self.backup_manager = backup_manager
+    
+    def execute(self, provider: str = None, **kwargs) -> Any:
+        """Create a backup using specified or default provider"""
+        result = self.backup_manager.create_backup(provider)
+        
+        if result.success:
+            print(f"✓ {result.message}")
+            print(f"  Size: {result.backup_info.size_bytes // 1024}KB")
+            if 'notes_count' in result.backup_info.metadata:
+                print(f"  Notes backed up: {result.backup_info.metadata['notes_count']}")
+            print(f"  Provider: {result.backup_info.provider}")
+        else:
+            print(f"❌ Backup failed: {result.error}")
+    
+    def get_description(self) -> str:
+        return "Create backup using configured provider"
+
+
+class RestoreNotesCommand(Command):
+    """Command to restore notes from backup"""
+    
+    def __init__(self, backup_manager: BackupManager):
+        self.backup_manager = backup_manager
+    
+    def execute(self, backup_file: str = None, provider: str = None, **kwargs) -> Any:
+        """Restore notes from backup"""
+        
+        # If no specific backup provided, use most recent
+        if not backup_file:
+            backup_info = self.backup_manager.get_most_recent_backup(provider)
+            if not backup_info:
+                print("❌ No backups found")
+                print("   Create a backup first with: note backup")
+                return
+            backup_file = backup_info.id
+            print(f"Using most recent backup: {backup_info.name}")
+        
+        # Create confirmation callback
+        def confirm_restore(backup_info):
+            print(f"⚠️  This will replace all current notes and configuration!")
+            print(f"   Restoring from: {backup_info.name}")
+            print(f"   Provider: {backup_info.provider}")
+            print(f"   Created: {backup_info.created_at.strftime('%Y-%m-%d %H:%M')}")
+            
+            response = input("Continue? (y/N): ").strip().lower()
+            return response == 'y'
+        
+        # Perform restore
+        result = self.backup_manager.restore_backup(backup_file, provider, confirm_restore)
+        
+        if result.success:
+            print(f"✓ Restore complete! {len(result.restored_files)} files restored")
+            if result.message:
+                print(f"✓ {result.message}")
+        elif result.message == "Restore cancelled by user":
+            print("Restore cancelled.")
+        else:
+            print(f"❌ Restore failed: {result.error}")
+    
+    def get_description(self) -> str:
+        return "Restore notes from backup"
+
+
+class ListBackupsCommand(Command):
+    """Command to list available backups"""
+    
+    def __init__(self, backup_manager: BackupManager):
+        self.backup_manager = backup_manager
+    
+    def execute(self, provider: str = None, **kwargs) -> Any:
+        """List available backups from all or specific provider"""
+        backups = self.backup_manager.list_backups(provider)
+        
+        if not backups:
+            if provider:
+                print(f"No backups found for provider: {provider}")
+            else:
+                print("No backups found.")
+                print("Create a backup with: note backup")
+            return
+        
+        # Group backups by provider for better display
+        providers = {}
+        for backup in backups:
+            if backup.provider not in providers:
+                providers[backup.provider] = []
+            providers[backup.provider].append(backup)
+        
+        print(f"\nAvailable backups ({len(backups)} total):")
+        print("=" * 70)
+        
+        for provider_name, provider_backups in providers.items():
+            print(f"\n📁 Provider: {provider_name} ({len(provider_backups)} backups)")
+            
+            for backup in provider_backups:
+                size_kb = backup.size_bytes // 1024
+                backup_type = backup.metadata.get('type', 'unknown')
+                notes_count = backup.metadata.get('notes_count', '?')
+                
+                print(f"  {backup.name}")
+                print(f"    Size: {size_kb}KB | Created: {backup.created_at.strftime('%Y-%m-%d %H:%M')} | Type: {backup_type} | Notes: {notes_count}")
+    
+    def get_description(self) -> str:
+        return "List available backups from all providers"
+
+
+class BackupStatusCommand(Command):
+    """Command to show backup provider status"""
+    
+    def __init__(self, backup_manager: BackupManager):
+        self.backup_manager = backup_manager
+    
+    def execute(self, **kwargs) -> Any:
+        """Show backup provider status"""
+        providers_status = self.backup_manager.get_backup_providers_status()
+        
+        if not providers_status:
+            print("No backup providers configured.")
+            return
+        
+        print(f"\nBackup Providers Status ({len(providers_status)} providers):")
+        print("=" * 60)
+        
+        for name, status in providers_status.items():
+            status_icon = "✓" if status['configured'] else "❌"
+            default_text = " (default)" if status['is_default'] else ""
+            
+            print(f"{status_icon} {name}{default_text}")
+            print(f"  Configured: {status['configured']}")
+            print(f"  Backups available: {status['backup_count']}")
+    
+    def get_description(self) -> str:
+        return "Show backup provider configuration status"
