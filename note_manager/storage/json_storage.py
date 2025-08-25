@@ -1,9 +1,11 @@
 import json
 import sys
+import shutil
+import uuid
 from pathlib import Path
 from typing import List, Optional
 
-from .base import StorageBackend
+from .base import StorageBackend, TransactionContext
 from ..models.note import Note
 
 
@@ -49,3 +51,48 @@ class JsonStorageBackend(StorageBackend):
         if not notes:
             return 1
         return max(note.id for note in notes) + 1
+    
+    def begin_transaction(self) -> TransactionContext:
+        """Begin a transaction by creating backup"""
+        transaction_id = str(uuid.uuid4())
+        backup_path = None
+        
+        # Create backup if file exists
+        if self.file_path.exists():
+            backup_path = self.file_path.with_suffix(f'.backup.{transaction_id}')
+            try:
+                shutil.copy2(self.file_path, backup_path)
+            except IOError as e:
+                raise RuntimeError(f"Failed to create transaction backup: {e}")
+        
+        return TransactionContext(transaction_id, backup_path)
+    
+    def commit_transaction(self, transaction: TransactionContext) -> bool:
+        """Commit transaction by removing backup"""
+        if not transaction.is_active:
+            return False
+        
+        try:
+            # Remove backup file if it exists
+            if transaction.backup_data and Path(transaction.backup_data).exists():
+                Path(transaction.backup_data).unlink()
+            
+            transaction.is_active = False
+            return True
+        except Exception:
+            return False
+    
+    def rollback_transaction(self, transaction: TransactionContext) -> bool:
+        """Rollback transaction by restoring from backup"""
+        if not transaction.is_active:
+            return False
+        
+        try:
+            # Restore from backup if it exists
+            if transaction.backup_data and Path(transaction.backup_data).exists():
+                shutil.move(transaction.backup_data, self.file_path)
+            
+            transaction.is_active = False
+            return True
+        except Exception:
+            return False

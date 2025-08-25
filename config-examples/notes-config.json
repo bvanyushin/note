@@ -11,5 +11,19 @@
       "sync_interval_minutes": 10,
       "sync_staleness_multiplier": 1.5
     }
+  },
+  "todo": {
+    "provider": "empty",
+    "todoist": {
+      "api_token": "",
+      "default_project": ""
+    },
+    "things": {
+      "url_scheme": "things:///"
+    }
+  },
+  "review": {
+    "show_progress": true,
+    "confirm_destructive_actions": true
   }
 }

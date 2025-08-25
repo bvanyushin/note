@@ -236,6 +236,7 @@ Usage:
   note backup                      Create backup of notes and config
   note restore                     Restore from backup (interactive)
   note backups                     List available backups
+  note review [today|week][~N]     Review and edit notes line-by-line
   note -?                          Show this help
 
 Examples:
@@ -246,6 +247,8 @@ Examples:
   note today~3                     # Notes from 3 days ago
   note week~1                      # Last week's notes
   note search "meeting"            # Find notes containing "meeting"
+  note review today~1              # Review yesterday's notes line-by-line
+  note review week                 # Review this week's notes
 
 Configuration stored in: ~/.note-app-files/
 """

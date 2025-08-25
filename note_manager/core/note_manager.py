@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from typing import List
+from typing import List, Optional
 
 from ..models.note import Note
 from ..storage.base import StorageBackend
@@ -57,3 +57,32 @@ class NoteManager:
                 notes_in_range.append(note)
         
         return sorted(notes_in_range, key=lambda x: x.timestamp)
+    
+    def get_note(self, note_id: int) -> Optional[Note]:
+        """Get a specific note by ID"""
+        for note in self.notes:
+            if note.id == note_id:
+                return note
+        return None
+    
+    def update_note(self, updated_note: Note) -> bool:
+        """Update an existing note"""
+        for i, note in enumerate(self.notes):
+            if note.id == updated_note.id:
+                self.notes[i] = updated_note
+                self.storage.save_notes(self.notes)
+                return True
+        return False
+    
+    def delete_note(self, note_id: int) -> bool:
+        """Delete a note by ID"""
+        for i, note in enumerate(self.notes):
+            if note.id == note_id:
+                del self.notes[i]
+                self.storage.save_notes(self.notes)
+                return True
+        return False
+    
+    def get_all_notes(self) -> List[Note]:
+        """Get all notes"""
+        return self.notes.copy()

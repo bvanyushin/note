@@ -26,7 +26,7 @@ def main():
         return
     
     # Handle direct note addition (shorthand)
-    if len(sys.argv) == 2 and not sys.argv[1].startswith('-') and sys.argv[1] not in ['list', 'today', 'week', 'sync', 'status', 'backup', 'restore', 'backups']:
+    if len(sys.argv) == 2 and not sys.argv[1].startswith('-') and sys.argv[1] not in ['list', 'today', 'week', 'sync', 'status', 'backup', 'restore', 'backups', 'review']:
         # Check if it's a time command
         if sys.argv[1].startswith('today') or sys.argv[1].startswith('week'):
             pass  # Let it fall through to regular parsing
@@ -93,6 +93,11 @@ def main():
     
     elif args.command == 'backups':
         cli.command_registry.execute('backups')
+    
+    elif args.command == 'review':
+        # Handle review command with optional time argument
+        time_arg = args.content if args.content else 'today'
+        cli.command_registry.execute('review', time_arg=time_arg)
     
     else:
         print(f"Unknown command: {args.command}")

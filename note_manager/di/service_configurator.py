@@ -10,6 +10,11 @@ from ..core.sync_manager import SyncManager
 from ..sync.telegram_sync import TelegramSyncProvider
 from ..backup.backup_manager import BackupManager
 from ..backup.local_backup import LocalFileBackupProvider
+from ..core.review_engine import ReviewEngine
+from ..core.line_processor import LineProcessor
+from ..todo.base import TodoProvider
+from ..todo.todo_factory import TodoFactory
+from ..formatting.output_formatter import OutputFormatter
 from ..daemon.sync_daemon import SyncDaemon
 from ..cli.note_cli import NoteCLI
 from ..cli.daemon_cli import DaemonCLI
@@ -38,6 +43,13 @@ class ServiceConfigurator:
         container.register_singleton(NoteManager, NoteManager)
         container.register_singleton(SyncManager, SyncManager)
         container.register_singleton(BackupManager, BackupManager)
+        container.register_singleton(OutputFormatter, OutputFormatter)
+        
+        # Register review components as singletons
+        container.register_singleton(LineProcessor, LineProcessor)
+        container.register_factory(TodoProvider, 
+            lambda: ServiceConfigurator._create_todo_provider(container))
+        container.register_singleton(ReviewEngine, ReviewEngine)
         
         # Register daemon as singleton
         container.register_singleton(SyncDaemon, SyncDaemon)
@@ -53,6 +65,13 @@ class ServiceConfigurator:
         storage_config = app_config_manager.get_storage_config()
         file_path = storage_config.get('file_path')
         return JsonStorageBackend(file_path)
+    
+    @staticmethod
+    def _create_todo_provider(container: DIContainer) -> TodoProvider:
+        """Factory method to create todo provider based on configuration"""
+        app_config_manager = container.get(AppConfigManager)
+        config = app_config_manager.load_config()
+        return TodoFactory.create_provider(config)
     
     @staticmethod
     def configure_sync_providers(container: DIContainer) -> None:
