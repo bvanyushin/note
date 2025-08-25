@@ -64,7 +64,8 @@ class TelegramSyncProvider(SyncProvider):
                         old_message_ids.append(message_id)
                     continue
                 
-                message_dt = datetime.fromtimestamp(message_date, tz=timezone.utc)
+                # Convert from UTC timestamp to local timezone
+                message_dt = datetime.fromtimestamp(message_date)
                 
                 note = Note(
                     id=0,  # Will be assigned by NoteManager
