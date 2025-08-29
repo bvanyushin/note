@@ -6,6 +6,8 @@ from datetime import datetime
 from ..models.note import Note
 from ..core.note_manager import NoteManager
 from ..todo.base import TodoProvider, TodoContext
+from ..utils.note_line_utils import NoteLineUtils
+from ..constants.review_constants import ReviewMessages
 from .line_processor import LineProcessor, LineModification, ReviewAction
 
 
@@ -38,14 +40,14 @@ class ReviewSession:
     @property
     def total_lines(self) -> int:
         """Total lines across all notes"""
-        return sum(len(note.content.split('\n')) for note in self.notes)
+        return NoteLineUtils.count_lines_in_notes(self.notes)
     
     @property
     def processed_lines(self) -> int:
         """Number of lines processed so far"""
         processed = 0
         for i, note in enumerate(self.notes):
-            note_lines = len(note.content.split('\n'))
+            note_lines = NoteLineUtils.count_lines(note)
             if i < self.current_note_index:
                 processed += note_lines
             elif i == self.current_note_index:
@@ -59,7 +61,7 @@ class ReviewSession:
         if not self.current_note:
             return False
         
-        current_lines = self.current_note.content.split('\n')
+        current_lines = NoteLineUtils.split_content(self.current_note)
         
         # Move to next line in current note
         if self.current_line_index < len(current_lines) - 1:
@@ -83,7 +85,7 @@ class ReviewSession:
                 self.current_note_index -= 1
                 # Get last line of previous note
                 prev_note = self.notes[self.current_note_index]
-                prev_lines = prev_note.content.split('\n')
+                prev_lines = NoteLineUtils.split_content(prev_note)
                 self.current_line_index = len(prev_lines) - 1
                 return True
             else:
@@ -99,11 +101,7 @@ class ReviewSession:
         if not self.current_note:
             return None
         
-        lines = self.current_note.content.split('\n')
-        if 0 <= self.current_line_index < len(lines):
-            return lines[self.current_line_index]
-        
-        return None
+        return NoteLineUtils.get_line_at_index(self.current_note, self.current_line_index)
 
 
 @dataclass
@@ -149,10 +147,10 @@ class ReviewEngine:
     def process_edit_command(self, new_content: str) -> ReviewResult:
         """Process edit command"""
         if not self.current_session or not self.current_session.current_note:
-            return ReviewResult(success=False, error="No active review session")
+            return ReviewResult(success=False, error=ReviewMessages.NO_ACTIVE_SESSION)
         
         if not new_content:
-            return ReviewResult(success=False, error="Edit content cannot be empty")
+            return ReviewResult(success=False, error=ReviewMessages.EMPTY_EDIT_CONTENT)
         
         current_note = self.current_session.current_note
         current_line = self.current_session.get_current_line_content()
@@ -168,12 +166,12 @@ class ReviewEngine:
         
         self.current_session.modifications.append(modification)
         
-        return ReviewResult(success=True, continue_session=True, message="✓ Line updated")
+        return ReviewResult(success=True, continue_session=True, message=ReviewMessages.LINE_UPDATED)
     
     def process_remove_command(self) -> ReviewResult:
         """Process remove command"""
         if not self.current_session or not self.current_session.current_note:
-            return ReviewResult(success=False, error="No active review session")
+            return ReviewResult(success=False, error=ReviewMessages.NO_ACTIVE_SESSION)
         
         current_note = self.current_session.current_note
         current_line = self.current_session.get_current_line_content()
@@ -188,15 +186,15 @@ class ReviewEngine:
         
         self.current_session.modifications.append(modification)
         
-        return ReviewResult(success=True, continue_session=True, message="✓ Line removed")
+        return ReviewResult(success=True, continue_session=True, message=ReviewMessages.LINE_REMOVED)
     
     def process_todo_command(self, todo_content: str) -> ReviewResult:
         """Process todo creation command"""
         if not self.current_session or not self.current_session.current_note:
-            return ReviewResult(success=False, error="No active review session")
+            return ReviewResult(success=False, error=ReviewMessages.NO_ACTIVE_SESSION)
         
         if not todo_content:
-            return ReviewResult(success=False, error="Todo content cannot be empty")
+            return ReviewResult(success=False, error=ReviewMessages.EMPTY_TODO_CONTENT)
         
         current_note = self.current_session.current_note
         current_line = self.current_session.get_current_line_content()
@@ -225,29 +223,29 @@ class ReviewEngine:
             return ReviewResult(
                 success=True, 
                 continue_session=True,
-                message=f"✓ Todo created: \"{todo_content}\""
+                message=ReviewMessages.TODO_CREATED.format(todo_content)
             )
         else:
             return ReviewResult(
                 success=False,
-                error=f"Failed to create todo: {result.error}"
+                error=ReviewMessages.FAILED_TODO_CREATION.format(result.error)
             )
     
     def process_back_command(self) -> ReviewResult:
         """Process back to previous line command"""
         if not self.current_session:
-            return ReviewResult(success=False, error="No active review session")
+            return ReviewResult(success=False, error=ReviewMessages.NO_ACTIVE_SESSION)
         
         if self.current_session.go_back_to_previous_line():
             return ReviewResult(
                 success=True, 
                 continue_session=True,
-                message="← Back to previous line"
+                message=ReviewMessages.BACK_TO_PREVIOUS
             )
         else:
             return ReviewResult(
                 success=False,
-                error="Already at the first line",
+                error=ReviewMessages.ALREADY_AT_FIRST_LINE,
                 continue_session=True
             )
     
@@ -260,47 +258,26 @@ class ReviewEngine:
         
         try:
             with self.note_manager.storage.transaction():
-                # Group modifications by note
-                modifications_by_note = {}
-                for mod in self.current_session.modifications:
-                    if mod.note_id not in modifications_by_note:
-                        modifications_by_note[mod.note_id] = []
-                    modifications_by_note[mod.note_id].append(mod)
-                
-                # Apply modifications to each note
+                modifications_by_note = self._group_modifications_by_note()
                 notes_to_delete = []
-                for note_id, modifications in modifications_by_note.items():
-                    note = self.note_manager.get_note(note_id)
-                    if not note:
-                        result.errors.append(f"Note {note_id} not found")
-                        continue
-                    
-                    # Check if note would be empty after modifications
-                    if self.line_processor.is_note_empty_after_modifications(note, modifications):
-                        notes_to_delete.append(note_id)
-                        continue
-                    
-                    # Apply modifications
-                    try:
-                        updated_note = self.line_processor.apply_modifications(note, modifications)
-                        if self.note_manager.update_note(updated_note):
-                            result.modified_notes += 1
-                            # Count removed lines
-                            result.removed_lines += sum(1 for m in modifications if m.action == ReviewAction.REMOVE)
-                        else:
-                            result.errors.append(f"Failed to update note {note_id}")
-                    except Exception as e:
-                        result.errors.append(f"Error updating note {note_id}: {str(e)}")
                 
-                # Delete empty notes
-                for note_id in notes_to_delete:
-                    if self.note_manager.delete_note(note_id):
-                        result.deleted_notes += 1
-                        # Count all lines that were in the deleted note
-                        note_mods = [m for m in self.current_session.modifications if m.note_id == note_id]
-                        result.removed_lines += len([m for m in note_mods if m.action == ReviewAction.REMOVE])
+                # Process each note with modifications
+                for note_id, modifications in modifications_by_note.items():
+                    note_result = self._apply_note_modifications(note_id, modifications)
+                    
+                    if note_result['delete']:
+                        notes_to_delete.append(note_id)
+                    elif note_result['success']:
+                        result.modified_notes += 1
+                        result.removed_lines += note_result['removed_lines']
                     else:
-                        result.errors.append(f"Failed to delete empty note {note_id}")
+                        result.errors.extend(note_result['errors'])
+                
+                # Handle empty note deletion
+                deletion_result = self._handle_empty_notes(notes_to_delete)
+                result.deleted_notes = deletion_result['deleted_count']
+                result.removed_lines += deletion_result['removed_lines']
+                result.errors.extend(deletion_result['errors'])
                 
                 # Count created todos
                 result.created_todos = len(self.current_session.created_todos)
@@ -313,6 +290,82 @@ class ReviewEngine:
     def cancel_review(self) -> None:
         """Cancel current review session"""
         self.current_session = None
+    
+    def _group_modifications_by_note(self) -> dict:
+        """Group modifications by note ID"""
+        modifications_by_note = {}
+        for mod in self.current_session.modifications:
+            if mod.note_id not in modifications_by_note:
+                modifications_by_note[mod.note_id] = []
+            modifications_by_note[mod.note_id].append(mod)
+        return modifications_by_note
+    
+    def _apply_note_modifications(self, note_id: int, modifications: List[LineModification]) -> dict:
+        """Apply modifications to a single note"""
+        note = self.note_manager.get_note(note_id)
+        if not note:
+            return {
+                'success': False, 
+                'delete': False, 
+                'removed_lines': 0,
+                'errors': [f"Note {note_id} not found"]
+            }
+        
+        # Check if note would be empty after modifications
+        if self.line_processor.is_note_empty_after_modifications(note, modifications):
+            return {
+                'success': False, 
+                'delete': True, 
+                'removed_lines': 0,
+                'errors': []
+            }
+        
+        # Apply modifications
+        try:
+            updated_note = self.line_processor.apply_modifications(note, modifications)
+            if self.note_manager.update_note(updated_note):
+                removed_lines = sum(1 for m in modifications if m.action == ReviewAction.REMOVE)
+                return {
+                    'success': True, 
+                    'delete': False, 
+                    'removed_lines': removed_lines,
+                    'errors': []
+                }
+            else:
+                return {
+                    'success': False, 
+                    'delete': False, 
+                    'removed_lines': 0,
+                    'errors': [f"Failed to update note {note_id}"]
+                }
+        except Exception as e:
+            return {
+                'success': False, 
+                'delete': False, 
+                'removed_lines': 0,
+                'errors': [f"Error updating note {note_id}: {str(e)}"]
+            }
+    
+    def _handle_empty_notes(self, notes_to_delete: List[int]) -> dict:
+        """Delete empty notes and count statistics"""
+        deleted_count = 0
+        removed_lines = 0
+        errors = []
+        
+        for note_id in notes_to_delete:
+            if self.note_manager.delete_note(note_id):
+                deleted_count += 1
+                # Count all lines that were in the deleted note
+                note_mods = [m for m in self.current_session.modifications if m.note_id == note_id]
+                removed_lines += len([m for m in note_mods if m.action == ReviewAction.REMOVE])
+            else:
+                errors.append(f"Failed to delete empty note {note_id}")
+        
+        return {
+            'deleted_count': deleted_count,
+            'removed_lines': removed_lines,
+            'errors': errors
+        }
     
     def get_progress_info(self) -> Dict[str, Any]:
         """Get current progress information"""

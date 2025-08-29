@@ -3,6 +3,7 @@ from typing import List
 from enum import Enum
 
 from ..models.note import Note
+from ..utils.note_line_utils import NoteLineUtils
 
 
 class ReviewAction(Enum):
@@ -41,9 +42,7 @@ class LineProcessor:
     
     def split_note_into_lines(self, note: Note) -> List[str]:
         """Split note content into individual lines"""
-        # Split on newlines and preserve empty lines
-        lines = note.content.split('\n')
-        return lines
+        return NoteLineUtils.split_content(note)
     
     def create_line_info(self, note: Note, line_index: int, line_content: str) -> LineInfo:
         """Create line info for a specific line"""
@@ -52,13 +51,13 @@ class LineProcessor:
             line_number=line_index + 1,  # Convert to 1-based
             note_id=note.id,
             note_timestamp=note.timestamp,
-            is_empty=len(line_content.strip()) == 0
+            is_empty=NoteLineUtils.is_line_empty(line_content)
         )
     
     def apply_modifications(self, note: Note, modifications: List[LineModification]) -> Note:
         """Apply line modifications to a note"""
         # Get current lines
-        lines = self.split_note_into_lines(note)
+        lines = NoteLineUtils.split_content(note)
         
         # Sort modifications by line index in reverse order to avoid index shifting
         sorted_modifications = sorted(
@@ -101,12 +100,16 @@ class LineProcessor:
             id=original.id,
             timestamp=original.timestamp,
             content=new_content,
-            note_type=original.note_type
+            note_type=original.type,
+            meeting_id=original.meeting_id,
+            context=original.context,
+            tags=original.tags,
+            todo_id=original.todo_id
         )
     
     def is_note_empty_after_modifications(self, note: Note, modifications: List[LineModification]) -> bool:
         """Check if note would be empty after applying modifications"""
-        lines = self.split_note_into_lines(note)
+        lines = NoteLineUtils.split_content(note)
         note_modifications = [m for m in modifications if m.note_id == note.id]
         
         # Count lines that would remain after removals
@@ -114,4 +117,4 @@ class LineProcessor:
         remaining_lines = [line for i, line in enumerate(lines) if i not in remove_indices]
         
         # Check if all remaining lines are empty or whitespace
-        return all(len(line.strip()) == 0 for line in remaining_lines)
+        return all(NoteLineUtils.is_line_empty(line) for line in remaining_lines)

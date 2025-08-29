@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from ..core.note_manager import NoteManager
 from ..core.sync_manager import SyncManager
 from ..core.review_engine import ReviewEngine
+from ..core.line_processor import LineProcessor
 from ..formatting.output_formatter import OutputFormatter
 from ..backup.backup_manager import BackupManager
 from ..commands.factories import create_note_command_registry
@@ -13,10 +14,10 @@ from ..commands.factories import create_note_command_registry
 class NoteCLI:
     """Command-line interface handler"""
     
-    def __init__(self, note_manager: NoteManager, sync_manager: SyncManager = None, backup_manager: BackupManager = None, review_engine: ReviewEngine = None, output_formatter: OutputFormatter = None):
+    def __init__(self, note_manager: NoteManager, sync_manager: SyncManager = None, backup_manager: BackupManager = None, review_engine: ReviewEngine = None, output_formatter: OutputFormatter = None, line_processor: LineProcessor = None):
         self.nm = note_manager
         self.sm = sync_manager
-        self.command_registry = create_note_command_registry(note_manager, sync_manager, backup_manager, review_engine, output_formatter)
+        self.command_registry = create_note_command_registry(note_manager, sync_manager, backup_manager, review_engine, output_formatter, line_processor)
     
     def parse_time_modifier(self, time_arg: str) -> tuple:
         """Parse time arguments like 'today~3' or 'week~1'"""

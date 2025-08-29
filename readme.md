@@ -12,6 +12,8 @@ A modular, extensible note-taking system designed for busy managers and develope
 - **Multi-line Support**: Capture detailed notes with proper formatting
 - **Powerful Search**: Find notes by content or date
 - **Week View**: See your notes organized by day with empty days shown
+- **Interactive Review Mode**: Line-by-line editing with keep/edit/remove/todo actions
+- **Todo Integration**: Create todos from note content during review
 - **Telegram Integration**: Send messages to your bot to create notes automatically
 - **Background Sync**: Daemon automatically syncs from multiple sources
 - **Modular Architecture**: Extensible design for new storage and sync providers
@@ -26,10 +28,15 @@ note_manager/
 ├── models/note.py              # Note data model
 ├── storage/                    # Storage backends (JSON, future: SQLite, Cloud)
 ├── sync/                       # Sync providers (Telegram, future: WhatsApp, Slack)
-├── core/                       # Business logic and configuration
-├── cli/                        # Command-line interfaces
+├── core/                       # Business logic (note management, review engine, line processing)
+├── cli/                        # Command-line interfaces (main CLI, review REPL)
+├── commands/                   # Command pattern implementation (note, daemon, review)
+├── config/                     # Configuration management (split by responsibility)
+├── todo/                       # Todo provider system (extensible for different providers)
+├── utils/                      # Utility functions (line processing, etc.)
 ├── formatting/                 # Output formatting
 ├── daemon/                     # Background sync daemon
+├── di/                         # Dependency injection container
 └── main.py                     # Main entry point
 ```
 
@@ -154,7 +161,14 @@ note search "meeting"                    # Search by content
 note search "standup"                   # Case-insensitive search
 note filter --date 2025-08-23          # Filter by specific date
 
-# Sync Commands (NEW)
+# Review Mode (Interactive Editing)
+note review today                       # Review today's notes line-by-line
+note review yesterday                   # Review yesterday's notes
+note review today~3                     # Review notes from 3 days ago
+note review week                        # Review this week's notes
+note review week~1                      # Review last week's notes
+
+# Sync Commands
 note sync                               # Sync all enabled providers
 note sync --provider telegram          # Sync specific provider only
 note status                             # Show sync status and warnings
@@ -163,7 +177,66 @@ note status                             # Show sync status and warnings
 note -?                                 # Show help
 ```
 
-### Daemon Commands (NEW)
+### Review Mode Commands
+
+Review mode provides an interactive line-by-line editing interface for cleaning up and organizing your notes:
+
+```bash
+# Review Commands
+note review today                       # Review today's notes
+note review yesterday                   # Review yesterday (shortcut for today~1)
+note review week                        # Review this week's notes
+note review week~2                      # Review notes from 2 weeks ago
+```
+
+#### Review Mode Actions
+When reviewing notes, you can use these commands for each line:
+
+- **`keep`** or **Enter** - Keep line unchanged (default)
+- **`edit "new text"`** - Replace line with new content (must be quoted)
+- **`remove`** - Remove the line completely
+- **`todo "task description"`** - Create todo from line content (must be quoted)
+- **`back`** - Go back to previous line
+- **`help`** - Show available commands
+- **`status`** - Show current progress
+- **`save`** - Save changes and continue reviewing
+- **`quit`** - Exit with save/cancel options
+
+#### Review Mode Example
+
+```
+Starting review of 2 notes (5 lines) for today
+Commands: keep, edit "text", remove, todo "text", help, quit
+Use Ctrl+C to interrupt with save options
+
+** Line 1 of 3 (Note 1 of 2, from 14:30) **
+The weather is good
+Action> keep
+
+** Line 2 of 3 (Note 1 of 2, from 14:30) **
+Sun is shoning
+Action> edit "Sun is shining"
+✓ Line updated
+
+** Line 3 of 3 (Note 1 of 2, from 14:30) **
+I should go for a walk
+Action> todo "Go for a walk in the park"
+✓ Todo created: "Go for a walk in the park"
+
+** Line 1 of 2 (Note 2 of 2, from 16:20) **
+Clouds are invisible
+Action> remove
+✓ Line removed
+
+🎉 Review complete!
+
+✅ Review complete!
+   📝 Modified notes: 1
+   ❌ Removed lines: 1
+   📋 Created todos: 1
+```
+
+### Daemon Commands
 
 ```bash
 # Daemon Control
@@ -246,6 +319,21 @@ Sync Status:
       "sync_interval_minutes": 10,
       "sync_staleness_multiplier": 1.5
     }
+  },
+  "todo": {
+    "provider": "empty",
+    "todoist": {
+      "api_token": "",
+      "default_project": ""
+    },
+    "things": {
+      "url_scheme": "things:///"
+    }
+  },
+  "review": {
+    "show_progress": true,
+    "confirm_destructive_actions": true,
+    "auto_save_session": false
   }
 }
 ```
@@ -344,14 +432,23 @@ Warnings appear on **every** command to ensure you're aware of issues.
 | `note search "text"` | Search notes | `note search "meeting"` |
 | `note filter --date DATE` | Show specific date | `note filter --date 2025-08-23` |
 
-### Sync Commands (NEW)
+### Review Commands
+| Command | Description | Example |
+|---------|-------------|---------|
+| `note review today` | Review today's notes line-by-line | `note review today` |
+| `note review yesterday` | Review yesterday's notes | `note review yesterday` |
+| `note review today~N` | Review notes from N days ago | `note review today~3` |
+| `note review week` | Review this week's notes | `note review week` |
+| `note review week~N` | Review notes from N weeks ago | `note review week~1` |
+
+### Sync Commands
 | Command | Description | Example |
 |---------|-------------|---------|
 | `note sync` | Sync all providers | `note sync` |
 | `note sync --provider NAME` | Sync specific provider | `note sync --provider telegram` |
 | `note status` | Show sync status | `note status` |
 
-### Daemon Commands (NEW)
+### Daemon Commands
 | Command | Description | Example |
 |---------|-------------|---------|
 | `note-daemon --start` | Start daemon | `note-daemon --start` |
@@ -435,16 +532,19 @@ cat ~/.note-app-files/notes-sync-state.json | jq
 ## Roadmap
 
 ### ✅ Completed (v2.0)
-- Modular architecture
+- Modular architecture with dependency injection
 - Telegram bot integration  
 - Background sync daemon
 - Configuration system
 - Warning system
+- Interactive review mode with line-by-line editing
+- Todo integration system (extensible for different providers)
+- Comprehensive command pattern implementation
 
 ### 🚀 Planned Features
+- **Advanced Todo Providers**: Todoist, Things, Notion integration
 - **WhatsApp Integration**: Send notes via WhatsApp
 - **Calendar Integration**: Auto-associate notes with calendar events
-- **Todo Integration**: Convert notes to todo items
 - **AI Analysis**: Auto-categorization and tag suggestion
 - **Export Options**: Markdown, CSV, PDF export
 - **Project Context**: Separate note spaces for different projects

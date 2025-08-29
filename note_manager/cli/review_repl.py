@@ -5,11 +5,12 @@ from typing import List, Optional
 from ..models.note import Note
 from ..core.review_engine import ReviewEngine, ReviewSession, CommitResult
 from ..core.line_processor import LineProcessor
+from ..utils.note_line_utils import NoteLineUtils
 from ..formatting.output_formatter import OutputFormatter
 from .review_command_parser import (
     ReviewCommandParser, ReviewCommand, KeepCommand, EditCommand, 
     RemoveCommand, TodoCommand, InvalidCommand, HelpCommand, 
-    QuitCommand, StatusCommand, BackCommand
+    QuitCommand, StatusCommand, BackCommand, SaveCommand
 )
 
 
@@ -25,11 +26,11 @@ class REPLState:
 class ReviewREPL:
     """Interactive review command processor"""
     
-    def __init__(self, review_engine: ReviewEngine, output_formatter: OutputFormatter, command_parser: ReviewCommandParser):
+    def __init__(self, review_engine: ReviewEngine, output_formatter: OutputFormatter, command_parser: ReviewCommandParser, line_processor: LineProcessor):
         self.review_engine = review_engine
         self.output_formatter = output_formatter
         self.command_parser = command_parser
-        self.line_processor = LineProcessor()
+        self.line_processor = line_processor
         self.state = REPLState()
         
         # Set up signal handler for Ctrl+C
@@ -92,7 +93,7 @@ class ReviewREPL:
         if not current_note:
             return
         
-        lines = self.line_processor.split_note_into_lines(current_note)
+        lines = NoteLineUtils.split_content(current_note)
         line_number = session.current_line_index + 1
         total_lines_in_note = len(lines)
         
@@ -110,7 +111,13 @@ class ReviewREPL:
         note_num = session.current_note_index + 1
         total_notes = len(session.notes)
         
-        print(f"\n** Line {line_number} of {total_lines_in_note} (Note {note_num} of {total_notes}, from {time_str}) **")
+        # Format note info with header if available
+        note_info = f"Note {note_num} of {total_notes}"
+        if current_note.header:
+            note_info += f" (Header: '{current_note.header}')"
+        note_info += f", from {time_str}"
+        
+        print(f"\n** Line {line_number} of {total_lines_in_note} ({note_info}) **")
         
         # Display the line content
         if line_content.strip():
@@ -195,6 +202,10 @@ class ReviewREPL:
                 print(f"❌ {result.error}")
                 return False
         
+        elif isinstance(command, SaveCommand):
+            self._handle_save_request()
+            return False  # Don't advance to next line
+        
         else:
             print("❌ Unknown command type")
             return False
@@ -237,6 +248,57 @@ class ReviewREPL:
         else:
             # No changes to save
             self.state.running = False
+    
+    def _handle_save_request(self) -> None:
+        """Handle save command - save changes without exiting"""
+        from ..constants.review_constants import ReviewMessages
+        
+        progress_info = self.review_engine.get_progress_info()
+        
+        if progress_info['modifications'] > 0 or progress_info['todos_created'] > 0:
+            print("Saving changes...")
+            try:
+                result = self.review_engine.commit_changes()
+                if result.errors:
+                    print(f"❌ Save failed:")
+                    for error in result.errors:
+                        print(f"   - {error}")
+                else:
+                    print(ReviewMessages.CHANGES_SAVED)
+                    if result.modified_notes > 0:
+                        print(f"   📝 Modified notes: {result.modified_notes}")
+                    if result.deleted_notes > 0:
+                        print(f"   🗑️  Deleted notes: {result.deleted_notes}")
+                    if result.created_todos > 0:
+                        print(f"   📋 Created todos: {result.created_todos}")
+                    
+                    # Start a new session with remaining notes for continued review
+                    # We need to get the updated notes from note manager
+                    remaining_notes = self._get_remaining_notes_after_save()
+                    if remaining_notes:
+                        current_session = self.review_engine.current_session
+                        # Update session with remaining notes and reset position if needed
+                        current_session.notes = remaining_notes
+                        # Adjust position if current note was deleted
+                        if current_session.current_note_index >= len(remaining_notes):
+                            current_session.current_note_index = max(0, len(remaining_notes) - 1)
+                            current_session.current_line_index = 0
+                        # Clear modifications since we just saved them
+                        current_session.modifications.clear()
+                        current_session.created_todos.clear()
+            except Exception as e:
+                print(f"❌ Save error: {e}")
+        else:
+            print("💾 No changes to save")
+    
+    def _get_remaining_notes_after_save(self):
+        """Get remaining notes after save operation"""
+        # This is a simplified approach - in a real implementation,
+        # you might want to refresh the notes from storage
+        current_session = self.review_engine.current_session
+        if current_session:
+            return current_session.notes
+        return []
     
     def _handle_interrupt(self, signum, frame):
         """Handle Ctrl+C signal"""

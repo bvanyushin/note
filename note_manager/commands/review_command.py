@@ -5,6 +5,8 @@ from .base import Command
 from ..models.note import Note
 from ..core.note_manager import NoteManager
 from ..core.review_engine import ReviewEngine, CommitResult
+from ..core.line_processor import LineProcessor
+from ..utils.note_line_utils import NoteLineUtils
 from ..cli.review_repl import ReviewREPL
 from ..cli.review_command_parser import ReviewCommandParser
 from ..formatting.output_formatter import OutputFormatter
@@ -13,10 +15,11 @@ from ..formatting.output_formatter import OutputFormatter
 class ReviewNotesCommand(Command):
     """Review notes command integration"""
     
-    def __init__(self, note_manager: NoteManager, review_engine: ReviewEngine, output_formatter: OutputFormatter):
+    def __init__(self, note_manager: NoteManager, review_engine: ReviewEngine, output_formatter: OutputFormatter, line_processor: LineProcessor):
         self.note_manager = note_manager
         self.review_engine = review_engine
         self.output_formatter = output_formatter
+        self.line_processor = line_processor
     
     def execute(self, time_arg: str = "today", **kwargs) -> Any:
         """Execute review command with time parsing"""
@@ -42,14 +45,14 @@ class ReviewNotesCommand(Command):
             return
         
         # Display review summary
-        total_lines = sum(len(note.content.split('\\n')) for note in notes)
+        total_lines = NoteLineUtils.count_lines_in_notes(notes)
         print(f"Starting review of {len(notes)} notes ({total_lines} lines) for {time_description}")
         print("Commands: keep, edit \"text\", remove, todo \"text\", help, quit")
         print("Use Ctrl+C to interrupt with save options")
         print()
         
         # Start REPL review session
-        repl = ReviewREPL(self.review_engine, self.output_formatter, ReviewCommandParser())
+        repl = ReviewREPL(self.review_engine, self.output_formatter, ReviewCommandParser(), self.line_processor)
         commit_result = repl.run_review_session(notes)
         
         # Display results
