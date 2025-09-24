@@ -175,7 +175,13 @@ class SyncDaemon:
         """Run continuous sync loop"""        
         while self.running:
             try:
-                results = self.sync_manager.sync_all_providers()
+                # Create fresh service stack for each sync cycle to avoid stale cache issues
+                from ..di.service_configurator import ServiceConfigurator
+                container = ServiceConfigurator.create_configured_container()
+                fresh_sync_manager = container.get(SyncManager)
+                
+                # Perform sync with fresh data
+                results = fresh_sync_manager.sync_all_providers()
                 
                 # Log results (will go to /dev/null in daemon mode)
                 total_new_notes = sum(len(result.new_notes) for result in results.values())
