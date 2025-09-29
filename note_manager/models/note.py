@@ -10,16 +10,52 @@ class Note:
                  todo_id: Optional[str] = None, header: Optional[str] = None):
         self.id = id
         self.timestamp = timestamp
-        self.content = content
         self.type = note_type
         self.meeting_id = meeting_id
         self.context = context or {}
         self.tags = tags or []
         self.todo_id = todo_id
-        self.header = header or self._extract_header()
+        
+        # Process content and extract header
+        if header is not None:
+            # Explicit header provided - just remove empty lines from content
+            self.content = self._remove_empty_lines(content)
+            self.header = header
+        else:
+            # Auto-extract header and process content
+            self.content, self.header = self._process_content_and_header(content)
+    
+    def _remove_empty_lines(self, content: str) -> str:
+        """Remove empty lines from content"""
+        if not content:
+            return ""
+        lines = content.split('\n')
+        non_empty_lines = [line for line in lines if line.strip()]
+        return '\n'.join(non_empty_lines)
+    
+    def _process_content_and_header(self, content: str) -> tuple[str, str]:
+        """Process content: remove empty lines, extract header, exclude header from content"""
+        # Step 1: Remove empty lines
+        cleaned_content = self._remove_empty_lines(content)
+        
+        if not cleaned_content:
+            return "", ""  # Empty content, no header
+        
+        lines = cleaned_content.split('\n')
+        
+        if len(lines) <= 1:
+            return cleaned_content, ""  # Single line, no header
+        
+        # Step 2: Extract header (first line)
+        header = lines[0].strip()
+        
+        # Step 3: Content excludes header line
+        content_without_header = '\n'.join(lines[1:])
+        
+        return content_without_header, header
     
     def _extract_header(self) -> str:
-        """Extract header from first line of content, only for multi-line notes"""
+        """Legacy method - kept for backward compatibility if needed"""
         if not self.content:
             return ""
         lines = self.content.split('\n')

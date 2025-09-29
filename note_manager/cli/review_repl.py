@@ -93,6 +93,19 @@ class ReviewREPL:
         if not current_note:
             return
         
+        # Display header before first line of each note
+        if (session.current_line_index == 0 and 
+            current_note.header and 
+            not getattr(self, '_header_displayed_for_note', {}).get(current_note.id)):
+            
+            print(f"\n{current_note.header}")
+            print("-" * min(len(current_note.header), 50))  # Underline, max 50 chars
+            
+            # Track that we've shown header for this note
+            if not hasattr(self, '_header_displayed_for_note'):
+                self._header_displayed_for_note = {}
+            self._header_displayed_for_note[current_note.id] = True
+        
         lines = NoteLineUtils.split_content(current_note)
         line_number = session.current_line_index + 1
         total_lines_in_note = len(lines)

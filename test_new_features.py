@@ -31,10 +31,11 @@ class TestNoteHeaderExtraction(unittest.TestCase):
         self.assertEqual(note.header, '', "Single-line note should have empty header")
     
     def test_multi_line_note_has_header(self):
-        """Multi-line notes should extract first line as header"""
+        """Multi-line notes should extract first line as header and exclude it from content"""
         content = 'First line header\nSecond line content\nThird line'
         note = Note(id=2, timestamp='2025-01-01T10:00:00Z', content=content)
         self.assertEqual(note.header, 'First line header', "Multi-line note should extract first line as header")
+        self.assertEqual(note.content, 'Second line content\nThird line', "Content should exclude header line")
     
     def test_empty_note_no_header(self):
         """Empty notes should have empty header"""
@@ -47,10 +48,13 @@ class TestNoteHeaderExtraction(unittest.TestCase):
         self.assertEqual(note.header, '', "Whitespace-only single line should have empty header")
     
     def test_multi_line_with_empty_first_line(self):
-        """Multi-line note with empty first line should have empty header"""
+        """Multi-line note with empty first line should extract header after removing empty lines"""
         content = '\nSecond line content\nThird line'
         note = Note(id=5, timestamp='2025-01-01T10:00:00Z', content=content)
-        self.assertEqual(note.header, '', "Multi-line note with empty first line should have empty header")
+        # After removing empty lines, "Second line content" becomes the header
+        self.assertEqual(note.header, 'Second line content', "Should extract header after removing empty lines")
+        # Content should exclude the header line
+        self.assertEqual(note.content, 'Third line', "Content should exclude header line")
     
     def test_header_persistence_to_dict(self):
         """Header should be included in to_dict output"""
@@ -59,24 +63,130 @@ class TestNoteHeaderExtraction(unittest.TestCase):
         note_dict = note.to_dict()
         self.assertIn('header', note_dict, "to_dict should include header field")
         self.assertEqual(note_dict['header'], 'Header line', "to_dict should preserve header value")
+        self.assertEqual(note_dict['content'], 'Body content', "to_dict should have content without header")
     
     def test_header_persistence_from_dict(self):
         """Header should be restored from from_dict"""
         data = {
             'id': 7,
             'timestamp': '2025-01-01T10:00:00Z',
-            'content': 'Header line\nBody content',
+            'content': 'Body content',  # Content without header
             'type': 'note',
             'header': 'Header line'
         }
         note = Note.from_dict(data)
         self.assertEqual(note.header, 'Header line', "from_dict should restore header")
+        self.assertEqual(note.content, 'Body content', "from_dict should restore content without header")
     
     def test_explicit_header_override(self):
         """Explicitly provided header should override auto-extraction"""
         content = 'Auto header\nBody content'
         note = Note(id=8, timestamp='2025-01-01T10:00:00Z', content=content, header='Custom header')
         self.assertEqual(note.header, 'Custom header', "Explicit header should override auto-extraction")
+        # When header is explicit, content should just have empty lines removed
+        self.assertEqual(note.content, 'Auto header\nBody content', "Content should keep all lines when header is explicit")
+
+
+class TestEmptyLineRemoval(unittest.TestCase):
+    """Test empty line removal functionality"""
+    
+    def test_remove_empty_lines_basic(self):
+        """Basic empty line removal"""
+        content = "Line 1\n\nLine 2\n\n\nLine 3\n"
+        note = Note(id=1, timestamp='2025-01-01T10:00:00Z', content=content)
+        expected = "Line 2\nLine 3"  # First line becomes header, rest is content
+        self.assertEqual(note.content, expected)
+        self.assertEqual(note.header, "Line 1")
+    
+    def test_remove_empty_lines_single_line(self):
+        """Single line with surrounding empty lines"""
+        content = "\n\nSingle line\n\n"
+        note = Note(id=2, timestamp='2025-01-01T10:00:00Z', content=content)
+        self.assertEqual(note.content, "Single line")
+        self.assertEqual(note.header, "")  # Single line, no header
+    
+    def test_remove_empty_lines_only_empty(self):
+        """Content with only empty lines"""
+        content = "\n\n\n\n"
+        note = Note(id=3, timestamp='2025-01-01T10:00:00Z', content=content)
+        self.assertEqual(note.content, "")
+        self.assertEqual(note.header, "")
+    
+    def test_remove_empty_lines_with_whitespace(self):
+        """Empty lines with whitespace"""
+        content = "Header\n  \t  \nContent\n   \nMore content"
+        note = Note(id=4, timestamp='2025-01-01T10:00:00Z', content=content)
+        self.assertEqual(note.header, "Header")
+        self.assertEqual(note.content, "Content\nMore content")
+    
+    def test_explicit_header_with_empty_lines(self):
+        """Explicit header should still remove empty lines from content"""
+        content = "Line 1\n\nLine 2\n\n"
+        note = Note(id=5, timestamp='2025-01-01T10:00:00Z', content=content, header='Custom Header')
+        self.assertEqual(note.header, "Custom Header")
+        self.assertEqual(note.content, "Line 1\nLine 2")  # Empty lines removed, all content preserved
+
+
+class TestHeaderContentExclusion(unittest.TestCase):
+    """Test that header is excluded from content"""
+    
+    def test_header_excluded_from_content(self):
+        """Header should be excluded from content"""
+        content = "Meeting Notes\nDiscuss project\nReview timeline"
+        note = Note(id=1, timestamp='2025-01-01T10:00:00Z', content=content)
+        self.assertEqual(note.header, "Meeting Notes")
+        self.assertEqual(note.content, "Discuss project\nReview timeline")
+    
+    def test_single_line_no_exclusion(self):
+        """Single line should not be excluded (no header)"""
+        content = "Single line note"
+        note = Note(id=2, timestamp='2025-01-01T10:00:00Z', content=content)
+        self.assertEqual(note.header, "")
+        self.assertEqual(note.content, "Single line note")
+    
+    def test_two_lines_becomes_header_and_content(self):
+        """Two lines: first becomes header, second becomes content"""
+        content = "Header\nContent"
+        note = Note(id=3, timestamp='2025-01-01T10:00:00Z', content=content)
+        self.assertEqual(note.header, "Header")
+        self.assertEqual(note.content, "Content")
+    
+    def test_complex_multiline_with_empty_lines(self):
+        """Complex example: empty lines removed, header extracted"""
+        content = "\nProject Update\n\nProgress made\n\nNext steps\n\n"
+        note = Note(id=4, timestamp='2025-01-01T10:00:00Z', content=content)
+        self.assertEqual(note.header, "Project Update")
+        self.assertEqual(note.content, "Progress made\nNext steps")
+
+
+class TestTodoExampleWorkflow(unittest.TestCase):
+    """Test the exact example from todo.md"""
+    
+    def test_todo_example_exact_match(self):
+        """Test the exact example from todo.md"""
+        input_content = "1 on 1\ndiscuss with Roberto progress\nproblem with Mike\n\n"
+        
+        note = Note(id=1, timestamp="2025-09-22T09:25:05.124720", content=input_content)
+        
+        # Verify structure matches todo.md example exactly
+        self.assertEqual(note.header, "1 on 1")
+        self.assertEqual(note.content, "discuss with Roberto progress\nproblem with Mike")
+        
+        # Verify full dict structure
+        note_dict = note.to_dict()
+        expected_dict = {
+            "id": 1,
+            "timestamp": "2025-09-22T09:25:05.124720",
+            "content": "discuss with Roberto progress\nproblem with Mike",
+            "type": "note",
+            "meeting_id": None,
+            "context": {},
+            "tags": [],
+            "todo_id": None,
+            "header": "1 on 1"
+        }
+        
+        self.assertEqual(note_dict, expected_dict)
 
 
 class TestLineProcessorFix(unittest.TestCase):
