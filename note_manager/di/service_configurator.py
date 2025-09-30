@@ -18,6 +18,11 @@ from ..formatting.output_formatter import OutputFormatter
 from ..daemon.sync_daemon import SyncDaemon
 from ..cli.note_cli import NoteCLI
 from ..cli.daemon_cli import DaemonCLI
+from ..plugins.command_system import PluginManager
+from ..plugins.time_plugin import TimeTrackingPlugin
+from ..services.time_tracking_service import TimeTrackingService
+from ..storage.sqlite_time_storage import SqliteTimeStorage
+from ..config.time_tracking_config_manager import TimeTrackingConfigManager
 
 
 class ServiceConfigurator:
@@ -50,6 +55,10 @@ class ServiceConfigurator:
         container.register_factory(TodoProvider, 
             lambda: ServiceConfigurator._create_todo_provider(container))
         container.register_singleton(ReviewEngine, ReviewEngine)
+        
+        # Register plugin system
+        container.register_factory(PluginManager, 
+            lambda: ServiceConfigurator._create_plugin_manager(container))
         
         # Register daemon as singleton
         container.register_singleton(SyncDaemon, SyncDaemon)
@@ -98,6 +107,23 @@ class ServiceConfigurator:
         # Register local file backup provider
         local_provider = LocalFileBackupProvider(path_manager)
         backup_manager.register_provider('local', local_provider)
+    
+    @staticmethod
+    def _create_plugin_manager(container: DIContainer) -> PluginManager:
+        """Factory method to create plugin manager with registered plugins"""
+        plugin_manager = PluginManager()
+        
+        # Register time tracking plugin
+        path_manager = container.get(PathManager)
+        config_manager = TimeTrackingConfigManager(path_manager)
+        storage = SqliteTimeStorage(path_manager)
+        window = config_manager.get_time_window()
+        service = TimeTrackingService(storage, window)
+        time_plugin = TimeTrackingPlugin(service)
+        
+        plugin_manager.register_plugin(time_plugin)
+        
+        return plugin_manager
     
     @staticmethod
     def create_configured_container() -> DIContainer:

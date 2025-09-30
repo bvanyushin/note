@@ -26,7 +26,7 @@ def main():
         return
     
     # Handle direct note addition (shorthand)
-    if len(sys.argv) == 2 and not sys.argv[1].startswith('-') and sys.argv[1] not in ['list', 'today', 'week', 'sync', 'status', 'backup', 'restore', 'backups', 'review']:
+    if len(sys.argv) == 2 and not sys.argv[1].startswith('-') and sys.argv[1] not in ['list', 'today', 'week', 'sync', 'status', 'backup', 'restore', 'backups', 'review', 'track']:
         # Check if it's a time command
         if sys.argv[1].startswith('today') or sys.argv[1].startswith('week'):
             pass  # Let it fall through to regular parsing
@@ -98,6 +98,31 @@ def main():
         # Handle review command with optional time argument
         time_arg = args.content if args.content else 'today'
         cli.command_registry.execute('review', time_arg=time_arg)
+    
+    elif args.command == 'track':
+        # Handle time tracking commands
+        from .cli.time_tracking_cli import TimeTrackingCLI
+        from .services.time_tracking_service import TimeTrackingService
+        from .storage.sqlite_time_storage import SqliteTimeStorage
+        from .config.time_tracking_config_manager import TimeTrackingConfigManager
+        from .models.time_entry import TimeWindow
+        
+        # Get dependencies from container
+        from .config.path_manager import PathManager
+        path_manager = container.get(PathManager)
+        
+        # Set up time tracking components
+        config_manager = TimeTrackingConfigManager(path_manager)
+        storage = SqliteTimeStorage(path_manager)
+        window = config_manager.get_time_window()
+        service = TimeTrackingService(storage, window)
+        time_cli = TimeTrackingCLI(service)
+        
+        # Handle the track command
+        track_args = [args.content] if args.content else []
+        track_args.extend(unknown)
+        result = time_cli.handle_track_command(track_args)
+        print(result)
     
     else:
         print(f"Unknown command: {args.command}")

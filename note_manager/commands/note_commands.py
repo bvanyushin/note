@@ -212,8 +212,9 @@ class ShowStatusCommand(Command):
 class ShowHelpCommand(Command):
     """Command to show help"""
     
-    def __init__(self, command_registry):
+    def __init__(self, command_registry, plugin_manager=None):
         self.command_registry = command_registry
+        self.plugin_manager = plugin_manager
     
     def execute(self, **kwargs) -> Any:
         """Show help message"""
@@ -253,6 +254,12 @@ Examples:
 Configuration stored in: ~/.note-app-files/
 """
         print(help_text.strip())
+        
+        # Show plugin help sections
+        if self.plugin_manager and self.plugin_manager.help_sections:
+            for section_name, help_content in self.plugin_manager.help_sections.items():
+                print(f"\n{section_name}:")
+                print(help_content)
     
     def get_description(self) -> str:
         return "Show help message"

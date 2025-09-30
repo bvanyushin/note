@@ -9,15 +9,16 @@ from ..core.line_processor import LineProcessor
 from ..formatting.output_formatter import OutputFormatter
 from ..backup.backup_manager import BackupManager
 from ..commands.factories import create_note_command_registry
+from ..plugins.command_system import PluginManager
 
 
 class NoteCLI:
     """Command-line interface handler"""
     
-    def __init__(self, note_manager: NoteManager, sync_manager: SyncManager = None, backup_manager: BackupManager = None, review_engine: ReviewEngine = None, output_formatter: OutputFormatter = None, line_processor: LineProcessor = None):
+    def __init__(self, note_manager: NoteManager, sync_manager: SyncManager = None, backup_manager: BackupManager = None, review_engine: ReviewEngine = None, output_formatter: OutputFormatter = None, line_processor: LineProcessor = None, plugin_manager: PluginManager = None):
         self.nm = note_manager
         self.sm = sync_manager
-        self.command_registry = create_note_command_registry(note_manager, sync_manager, backup_manager, review_engine, output_formatter, line_processor)
+        self.command_registry = create_note_command_registry(note_manager, sync_manager, backup_manager, review_engine, output_formatter, line_processor, plugin_manager)
     
     def parse_time_modifier(self, time_arg: str) -> tuple:
         """Parse time arguments like 'today~3' or 'week~1'"""

@@ -1,5 +1,8 @@
 from datetime import datetime
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..plugins.command_system import PluginResult
 
 
 class Note:
@@ -16,14 +19,18 @@ class Note:
         self.tags = tags or []
         self.todo_id = todo_id
         
+        # Process content: extract commands first, then header
+        self.plugin_results: List['PluginResult'] = []
+        processed_content = self._process_commands(content)
+        
         # Process content and extract header
         if header is not None:
             # Explicit header provided - just remove empty lines from content
-            self.content = self._remove_empty_lines(content)
+            self.content = self._remove_empty_lines(processed_content)
             self.header = header
         else:
             # Auto-extract header and process content
-            self.content, self.header = self._process_content_and_header(content)
+            self.content, self.header = self._process_content_and_header(processed_content)
     
     def _remove_empty_lines(self, content: str) -> str:
         """Remove empty lines from content"""
@@ -53,6 +60,22 @@ class Note:
         content_without_header = '\n'.join(lines[1:])
         
         return content_without_header, header
+    
+    def _process_commands(self, content: str) -> str:
+        """Process commands from content and store results"""
+        try:
+            from ..plugins.command_system import PluginManager
+            
+            # Get the global plugin manager instance (will be set up by DI)
+            plugin_manager = PluginManager()  # TODO: inject this via DI
+            
+            clean_content, plugin_results = plugin_manager.process_note_content(content)
+            self.plugin_results = plugin_results
+            
+            return clean_content
+        except ImportError:
+            # Graceful fallback if plugin system not available
+            return content
     
     def _extract_header(self) -> str:
         """Legacy method - kept for backward compatibility if needed"""
@@ -98,3 +121,40 @@ class Note:
     def get_datetime(self) -> datetime:
         """Get datetime object from timestamp"""
         return datetime.fromisoformat(self.timestamp)
+    
+    def is_empty_after_processing(self) -> bool:
+        """Check if note is empty after command processing and header extraction"""
+        # Note is empty if both content and header are empty
+        return not self.content.strip() and not self.header.strip()
+    
+    @classmethod 
+    def should_create_note(cls, content: str) -> bool:
+        """Check if note should be created based on content after command processing"""
+        # Extract commands to see what content remains
+        try:
+            from ..plugins.command_system import CommandExtractor
+            extractor = CommandExtractor()
+            clean_content, _ = extractor.extract_commands(content)
+            
+            # Remove empty lines and check if anything meaningful remains
+            if not clean_content:
+                return False
+            
+            lines = clean_content.split('\n')
+            non_empty_lines = [line for line in lines if line.strip()]
+            
+            # Create note if there's any content OR if there will be a header
+            # (multi-line content creates header from first line)
+            if len(non_empty_lines) == 0:
+                return False
+            elif len(non_empty_lines) == 1:
+                # Single line - no header, just content
+                return True
+            else:
+                # Multi-line - first line becomes header, rest is content
+                # Create note even if content is empty but header exists
+                return True
+            
+        except ImportError:
+            # Fallback if plugin system not available
+            return bool(content.strip())

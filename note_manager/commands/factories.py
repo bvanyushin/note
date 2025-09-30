@@ -11,7 +11,7 @@ from .daemon_commands import (
 )
 
 
-def create_note_command_registry(note_manager, sync_manager, backup_manager, review_engine, output_formatter, line_processor) -> CommandRegistry:
+def create_note_command_registry(note_manager, sync_manager, backup_manager, review_engine, output_formatter, line_processor, plugin_manager=None) -> CommandRegistry:
     """Create and configure command registry for note CLI"""
     registry = CommandRegistry()
     
@@ -27,7 +27,7 @@ def create_note_command_registry(note_manager, sync_manager, backup_manager, rev
     registry.register('restore', RestoreNotesCommand(backup_manager))
     registry.register('backups', ListBackupsCommand(backup_manager))
     registry.register('review', ReviewNotesCommand(note_manager, review_engine, output_formatter, line_processor))
-    registry.register('help', ShowHelpCommand(registry))
+    registry.register('help', ShowHelpCommand(registry, plugin_manager))
     
     return registry
 
