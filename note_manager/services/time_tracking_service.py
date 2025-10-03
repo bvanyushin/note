@@ -17,14 +17,20 @@ class TimeTrackingService:
         """Track multiple activities ending at the given time"""
         # Get the last entry to determine start time
         last_entry = self.storage.get_last_entry()
-        
-        # Calculate start time
+
+        # Calculate start time: use the later of today's window start or last entry end time
+        window_start = self.window.get_window_start_for_date(end_time)
+
         if last_entry is None:
-            # No previous entry - start from beginning of tracking window
-            start_time = self.window.get_window_start_for_date(end_time)
+            start_time = window_start
         else:
-            start_time = last_entry.end_time
-        
+            # If last entry is from a different day, start from today's window start
+            if last_entry.end_time.date() < end_time.date():
+                start_time = window_start
+            else:
+                # Same day: use the later of window start or last entry end
+                start_time = max(window_start, last_entry.end_time)
+
         # Clip times to tracking window
         clipped_start = self._clip_to_tracking_window(start_time)
         clipped_end = self._clip_to_tracking_window(end_time)

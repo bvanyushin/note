@@ -46,10 +46,12 @@ class TimeWindow:
     def is_within_window(self, dt: datetime) -> bool:
         """Check if datetime is within tracking window"""
         current_time = dt.time()
-        
+
         # Handle midnight crossing (e.g., 08:00-00:00)
         if self.end_time == time(0, 0):
-            return current_time >= self.start_time or current_time == time(0, 0)
+            # Valid: 08:00-23:59 and 00:00:XX (midnight minute)
+            # Invalid: 00:01-07:59
+            return current_time >= self.start_time or (current_time.hour == 0 and current_time.minute == 0)
         else:
             return self.start_time <= current_time <= self.end_time
     

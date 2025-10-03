@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Dict, List
+import logging
 
 from .note_manager import NoteManager
 from ..config.app_config_manager import AppConfigManager
@@ -9,12 +10,49 @@ from ..sync.base import SyncProvider, SyncResult
 
 class SyncManager:
     """Manages multiple sync providers"""
-    
+
     def __init__(self, note_manager: NoteManager, app_config_manager: AppConfigManager, sync_state_manager: SyncStateManager):
         self.note_manager = note_manager
         self.app_config_manager = app_config_manager
         self.sync_state_manager = sync_state_manager
         self.providers: Dict[str, SyncProvider] = {}
+        self._setup_logging()
+
+    def _setup_logging(self) -> None:
+        """Setup logging for sync manager"""
+        from ..config.path_manager import PathManager
+        from datetime import datetime, timedelta
+        import glob
+        import os
+
+        path_manager = PathManager()
+        self.log_dir = path_manager.get_app_dir()
+
+        # Clean up old logs
+        log_pattern = str(self.log_dir / 'sync_manager_*.log')
+        log_files = glob.glob(log_pattern)
+        cutoff_time = datetime.now() - timedelta(days=1)
+
+        for log_file in log_files:
+            try:
+                file_mtime = datetime.fromtimestamp(os.path.getmtime(log_file))
+                if file_mtime < cutoff_time:
+                    os.remove(log_file)
+            except Exception:
+                pass
+
+        # Use date-based log filename
+        log_file = self.log_dir / f'sync_manager_{datetime.now().strftime("%Y-%m-%d")}.log'
+
+        self.logger = logging.getLogger('sync_manager')
+        self.logger.setLevel(logging.DEBUG)
+        self.logger.handlers.clear()
+
+        fh = logging.FileHandler(log_file)
+        fh.setLevel(logging.DEBUG)
+        formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+        fh.setFormatter(formatter)
+        self.logger.addHandler(fh)
     
     def register_provider(self, name: str, provider: SyncProvider) -> None:
         """Register a sync provider"""
@@ -49,14 +87,18 @@ class SyncManager:
             return SyncResult([], [], [], [], f"Provider '{name}' not configured")
         
         try:
+            self.logger.info(f"Starting sync for provider: {name}")
             sync_result = provider.sync_incoming()
-            
-            for note in sync_result.new_notes:
-                self.note_manager.add_note(
-                    content=note.content,
-                    note_type=note.type,
-                    timestamp=note.timestamp
+            self.logger.info(f"Provider {name} returned {len(sync_result.new_messages)} new messages")
+
+            for i, message in enumerate(sync_result.new_messages):
+                self.logger.info(f"Processing message {i+1}/{len(sync_result.new_messages)}: content={repr(message.content[:100])}, type={message.source_type}, timestamp={message.timestamp}")
+                note_id = self.note_manager.add_note(
+                    content=message.content,
+                    note_type=message.source_type,
+                    timestamp=message.timestamp
                 )
+                self.logger.info(f"Note added with ID: {note_id}")
             
             sync_state = self.sync_state_manager.load_sync_state()
             if name not in sync_state:

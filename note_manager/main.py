@@ -15,6 +15,10 @@ def main():
     # Initialize components via DI container
     container = ServiceConfigurator.create_configured_container()
     cli = container.get(NoteCLI)
+
+    # Initialize plugin system (triggers lazy loading and singleton setup)
+    from .plugins.command_system import PluginManager
+    container.get(PluginManager)
     
     if len(sys.argv) == 1:
         cli.show_help()

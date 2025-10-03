@@ -72,11 +72,25 @@ class NotePlugin(ABC):
 
 class PluginManager:
     """Manages and coordinates plugin execution"""
-    
+
+    _instance = None  # Singleton instance
+
     def __init__(self):
         self.plugins: List[NotePlugin] = []
         self.command_extractor = CommandExtractor()
         self.help_sections: Dict[str, str] = {}
+
+    @classmethod
+    def get_instance(cls) -> 'PluginManager':
+        """Get the singleton instance of PluginManager"""
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    @classmethod
+    def set_instance(cls, instance: 'PluginManager') -> None:
+        """Set the singleton instance (used by DI container)"""
+        cls._instance = instance
     
     def register_plugin(self, plugin: NotePlugin):
         """Register a plugin with the manager"""

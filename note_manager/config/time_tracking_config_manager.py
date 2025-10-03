@@ -1,5 +1,7 @@
 import json
+import shutil
 from datetime import time
+from pathlib import Path
 from typing import Dict, Any
 
 from .path_manager import PathManager
@@ -8,41 +10,37 @@ from ..models.time_entry import TimeWindow
 
 class TimeTrackingConfigManager:
     """Manages time tracking configuration"""
-    
-    DEFAULT_CONFIG = {
-        "tracking_window": {
-            "start_hour": 8,
-            "start_minute": 0,
-            "end_hour": 0,  # 0 = midnight
-            "end_minute": 0
-        },
-        "default_activity_duration_minutes": 30,
-        "storage_backend": "sqlite"
-    }
-    
+
     def __init__(self, path_manager: PathManager):
         """Initialize with path manager"""
         self.path_manager = path_manager
-    
+        self._ensure_config_exists()
+
+    def _ensure_config_exists(self) -> None:
+        """Ensure user config file exists, create from sample if not"""
+        config_file = self.path_manager.get_app_dir() / 'time_tracking.json'
+
+        if not config_file.exists():
+            # Try to copy from config-examples
+            sample_config = Path(__file__).parent.parent.parent / 'config-examples' / 'time_tracking.json'
+
+            if sample_config.exists():
+                shutil.copy(sample_config, config_file)
+            else:
+                raise FileNotFoundError(
+                    f"Time tracking configuration not found. "
+                    f"Please create {config_file} or ensure {sample_config} exists."
+                )
+
     def load_config(self) -> Dict[str, Any]:
         """Load time tracking configuration"""
         config_file = self.path_manager.get_app_dir() / 'time_tracking.json'
-        
-        if not config_file.exists():
-            return self._get_default_config()
-        
+
         try:
             with open(config_file, 'r', encoding='utf-8') as f:
-                config = json.load(f)
-            
-            # Ensure all required keys exist
-            merged_config = self._get_default_config()
-            merged_config.update(config)
-            return merged_config
-            
+                return json.load(f)
         except (json.JSONDecodeError, IOError) as e:
-            print(f"Warning: Could not load time tracking config from {config_file}: {e}")
-            return self._get_default_config()
+            raise RuntimeError(f"Could not load time tracking config from {config_file}: {e}")
     
     def save_config(self, config: Dict[str, Any]) -> None:
         """Save time tracking configuration"""
@@ -74,14 +72,9 @@ class TimeTrackingConfigManager:
     def get_storage_backend(self) -> str:
         """Get configured storage backend"""
         config = self.load_config()
-        return config.get("storage_backend", "json")
-    
-    def get_default_duration(self) -> int:
-        """Get default activity duration in minutes"""
-        config = self.load_config()
-        return config.get("default_activity_duration_minutes", 30)
-    
-    def update_time_window(self, start_hour: int, start_minute: int = 0, 
+        return config["storage_backend"]
+
+    def update_time_window(self, start_hour: int, start_minute: int = 0,
                           end_hour: int = 0, end_minute: int = 0) -> None:
         """Update time window configuration"""
         config = self.load_config()
@@ -92,7 +85,3 @@ class TimeTrackingConfigManager:
             "end_minute": end_minute
         }
         self.save_config(config)
-    
-    def _get_default_config(self) -> Dict[str, Any]:
-        """Get default configuration"""
-        return self.DEFAULT_CONFIG.copy()

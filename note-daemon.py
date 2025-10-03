@@ -26,6 +26,10 @@ def main():
     # Initialize components via DI container
     container = ServiceConfigurator.create_configured_container()
     daemon_cli = container.get(DaemonCLI)
+
+    # Initialize plugin system (triggers lazy loading and singleton setup)
+    from note_manager.plugins.command_system import PluginManager
+    container.get(PluginManager)
     
     # Handle commands
     if getattr(args, '?'):

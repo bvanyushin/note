@@ -62,20 +62,45 @@ class Note:
         return content_without_header, header
     
     def _process_commands(self, content: str) -> str:
-        """Process commands from content and store results"""
+        """Extract commands from content (execution happens later via execute_commands)"""
         try:
-            from ..plugins.command_system import PluginManager
-            
-            # Get the global plugin manager instance (will be set up by DI)
-            plugin_manager = PluginManager()  # TODO: inject this via DI
-            
-            clean_content, plugin_results = plugin_manager.process_note_content(content)
-            self.plugin_results = plugin_results
-            
+            from ..plugins.command_system import PluginManager, CommandExtractor
+
+            # Get the global plugin manager singleton instance
+            plugin_manager = PluginManager.get_instance()
+
+            # Only extract commands during construction, don't execute yet
+            clean_content, commands = plugin_manager.command_extractor.extract_commands(content)
+
+            # Store commands for later execution
+            self._pending_commands = commands
+
             return clean_content
         except ImportError:
             # Graceful fallback if plugin system not available
             return content
+
+    def execute_commands(self) -> None:
+        """Execute pending commands (must be called after Note is fully constructed)"""
+        if not hasattr(self, '_pending_commands') or not self._pending_commands:
+            return
+
+        try:
+            from ..plugins.command_system import PluginManager
+
+            plugin_manager = PluginManager.get_instance()
+            results = []
+
+            for command in self._pending_commands:
+                for plugin in plugin_manager.plugins:
+                    if plugin.can_handle(command):
+                        result = plugin.execute(command, note_context=self)
+                        results.append(result)
+                        break
+
+            self.plugin_results = results
+        except ImportError:
+            pass
     
     def _extract_header(self) -> str:
         """Legacy method - kept for backward compatibility if needed"""

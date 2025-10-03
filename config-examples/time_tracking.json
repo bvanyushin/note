@@ -1,0 +1,9 @@
+{
+  "tracking_window": {
+    "start_hour": 8,
+    "start_minute": 0,
+    "end_hour": 0,
+    "end_minute": 0
+  },
+  "storage_backend": "sqlite"
+}

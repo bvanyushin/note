@@ -14,24 +14,24 @@ class NoteManager:
     
     def add_note(self, content: str, note_type: str = "note", timestamp: str = None) -> Optional[int]:
         """Add a new note. Returns note ID if created, None if skipped due to empty content."""
-        # Check if note should be created after command processing
-        if not Note.should_create_note(content):
-            return None
-        
+        # Always create Note object to process commands
         note = Note(
             id=self.storage.get_next_id(self.notes),
             timestamp=timestamp or datetime.now().isoformat(),
             content=content,
             note_type=note_type
         )
-        
-        # Double-check after note creation (defense in depth)
+
+        # Execute plugin commands after note is fully constructed
+        note.execute_commands()
+
+        # Only save note if it has actual content after command processing
         if note.is_empty_after_processing():
             return None
-        
+
         self.notes.append(note)
         self.storage.save_notes(self.notes)
-        
+
         return note.id
     
     def get_recent_notes(self, limit: int = 20) -> List[Note]:

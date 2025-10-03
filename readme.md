@@ -14,6 +14,7 @@ A modular, extensible note-taking system designed for busy managers and develope
 - **Week View**: See your notes organized by day with empty days shown
 - **Interactive Review Mode**: Line-by-line editing with keep/edit/remove/todo actions
 - **Todo Integration**: Create todos from note content during review
+- **Time Tracking**: Built-in activity tracking with smart duration calculation
 - **Telegram Integration**: Send messages to your bot to create notes automatically
 - **Background Sync**: Daemon automatically syncs from multiple sources
 - **Modular Architecture**: Extensible design for new storage and sync providers
@@ -456,6 +457,123 @@ Warnings appear on **every** command to ensure you're aware of issues.
 | `note-daemon --restart` | Restart daemon | `note-daemon --restart` |
 | `note-daemon --status` | Show daemon status | `note-daemon --status` |
 | `note-daemon --start --interval N` | Start with custom interval | `note-daemon --start --interval 5` |
+
+### Time Tracking Commands
+| Command | Description | Example |
+|---------|-------------|---------|
+| `note track "activity"` | Start tracking an activity | `note track "development"` |
+| `note track today` | Show today's activities | `note track today` |
+| `note track today~N` | Show activities N days ago | `note track today~3` |
+| `note track week` | Show this week's activities | `note track week` |
+| `note track week~N` | Show activities N weeks ago | `note track week~1` |
+| `note track month` | Show this month's activities | `note track month` |
+| `note track export csv` | Export activities to CSV | `note track export csv` |
+| `note "$track activity"` | Track activity in note content | `note "$track meeting"` |
+| `note "$track a1, a2"` | Track multiple activities | `note "$track coding, review"` |
+
+## Time Tracking System
+
+### Overview
+
+The built-in time tracking system automatically monitors how you spend your time by analyzing timestamps between consecutive notes. When you include `$track activity` commands in your notes, the system calculates duration based on when the next note was created.
+
+### Key Features
+
+- **⏱️ Smart Duration Calculation**: Automatically calculates activity duration based on timestamps between consecutive notes
+- **🕐 Time Window Enforcement**: Only tracks activities within 8:00 AM - 12:00 AM window (configurable)
+- **🔀 Multiple Activity Support**: Split time equally between comma-separated activities (`$track meeting, planning`)
+- **🌙 Midnight Boundary Handling**: Properly handles activities that span midnight
+- **💾 SQLite Storage**: Dedicated database for time tracking data separate from notes
+- **📊 CSV Export**: Export activity data for analysis in spreadsheets or other tools
+- **📈 Activity Statistics**: View total time spent on different activities by day/week/month
+
+### Basic Usage
+
+```bash
+# Start tracking an activity
+note "Beginning work on new feature $track development"
+
+# 30 minutes later - switch activities
+note "Team standup time $track meeting"
+
+# 15 minutes later - back to work
+note "Continuing feature work $track development"
+
+# View today's activity summary
+note track today
+# Output:
+# Today (Monday 2025-09-30)
+# Development: 2h 15m
+# Meeting: 15m
+# Total: 2h 30m
+```
+
+### Advanced Usage
+
+```bash
+# Track multiple activities simultaneously (time split equally)
+note "Design review and planning session $track design, planning"
+# Result: If session lasts 1 hour, both design and planning get 30 minutes each
+
+# View different time periods
+note track week                         # Current week summary
+note track today~3                      # Activities from 3 days ago
+note track month                        # Current month summary
+
+# Export for external analysis
+note track export csv > ~/activities.csv
+```
+
+### Time Window Logic
+
+The system enforces a configurable time window (default: 8:00 AM - 12:00 AM):
+
+- Activities outside the window are clipped to window boundaries
+- Activities spanning midnight are handled correctly
+- Weekend and holiday tracking works the same as weekdays
+
+### Export Format
+
+CSV export includes these columns:
+- **Date**: Activity date (YYYY-MM-DD)
+- **Activity**: Activity name
+- **Duration**: Duration in minutes
+- **Start Time**: When activity started (HH:MM)
+- **End Time**: When activity ended (HH:MM)
+
+### Configuration
+
+Time tracking behavior can be configured in `~/.note-app-files/time_tracking.json`:
+
+```json
+{
+  "tracking_window": {
+    "start_hour": 8,
+    "start_minute": 0,
+    "end_hour": 0,
+    "end_minute": 0
+  },
+  "storage_backend": "sqlite"
+}
+```
+
+### Integration with Notes
+
+Time tracking integrates seamlessly with your note-taking workflow:
+
+```bash
+# Pure time tracking (no note stored)
+note "$track development"
+
+# Note with embedded tracking
+note "Fixed the user authentication bug $track development"
+
+# Meeting notes with tracking
+note "Sprint planning meeting:
+- Discussed Q4 roadmap
+- Assigned story points
+$track meeting, planning"
+```
 
 ## Requirements
 

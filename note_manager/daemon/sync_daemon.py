@@ -177,14 +177,19 @@ class SyncDaemon:
             try:
                 # Create fresh service stack for each sync cycle to avoid stale cache issues
                 from ..di.service_configurator import ServiceConfigurator
+                from ..plugins.command_system import PluginManager
                 container = ServiceConfigurator.create_configured_container()
+
+                # Initialize plugin system for this sync cycle
+                container.get(PluginManager)
+
                 fresh_sync_manager = container.get(SyncManager)
                 
                 # Perform sync with fresh data
                 results = fresh_sync_manager.sync_all_providers()
                 
                 # Log results (will go to /dev/null in daemon mode)
-                total_new_notes = sum(len(result.new_notes) for result in results.values())
+                total_new_notes = sum(len(result.new_messages) for result in results.values())
                 
                 for provider_name, result in results.items():
                     if result.error:

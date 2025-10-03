@@ -2,13 +2,19 @@ from abc import ABC, abstractmethod
 from typing import List, Any, Optional
 from dataclasses import dataclass
 
-from ..models.note import Note
+
+@dataclass
+class RawMessage:
+    """Raw message data from sync provider"""
+    content: str
+    timestamp: str
+    source_type: str  # e.g., "telegram", "slack"
 
 
 @dataclass
 class SyncResult:
     """Result of sync operation"""
-    new_notes: List[Note]
+    new_messages: List[RawMessage]
     processed_message_ids: List[Any]
     old_message_ids: List[Any]
     unauthorized_attempts: List[dict]

@@ -19,22 +19,33 @@ class TimeTrackingCLI:
         if not args:
             return self._show_help()
         
-        # Check if first arg is quoted (tracking mode)
         first_arg = args[0]
+        
+        # Check if first arg is quoted (tracking mode)
         if first_arg.startswith('"') and first_arg.endswith('"'):
             # Tracking mode: note track "activity1, activity2"
             activities_str = first_arg[1:-1]  # Remove quotes
             return self._track_activities(activities_str)
         
-        # Reporting/export mode
+        # Check if it's a recognized command (reporting/export mode)
         command = first_arg.lower()
-        
+
         if command == "export":
             return self._handle_export_command(args[1:])
-        elif command in ["today", "week", "month"]:
-            return self._handle_report_command(command, args[1:])
+        elif command in ["today", "week", "month"] or command.startswith(("today~", "week~", "month~")):
+            # Extract base command and handle offset if present
+            if '~' in command:
+                parts = command.split('~')
+                base_command = parts[0]
+                offset_arg = f"~{parts[1]}"
+                return self._handle_report_command(base_command, [offset_arg])
+            else:
+                return self._handle_report_command(command, args[1:])
         else:
-            return f"Unknown command: {command}\n{self._show_help()}"
+            # If it's not a recognized command, treat it as activity tracking
+            # This handles cases where shell removes quotes or user doesn't quote
+            activities_str = first_arg
+            return self._track_activities(activities_str)
     
     def _track_activities(self, activities_str: str) -> str:
         """Track activities from command line"""
@@ -140,9 +151,10 @@ class TimeTrackingCLI:
         
         day_name = target_date.strftime('%A')
         lines = [f"{day_name} ({target_date}):"]
-        
+
         total_minutes = 0
-        for activity, minutes in sorted(totals.items()):
+        # Sort by duration (descending)
+        for activity, minutes in sorted(totals.items(), key=lambda x: x[1], reverse=True):
             hours = minutes / 60
             lines.append(f"  {activity:<20} {hours:.1f}h")
             total_minutes += minutes
@@ -161,9 +173,10 @@ class TimeTrackingCLI:
             return f"No activities recorded for week of {week_start.strftime('%b %d')}-{week_end.strftime('%d, %Y')}"
         
         lines = [f"Week of {week_start.strftime('%b %d')}-{week_end.strftime('%d, %Y')}:"]
-        
+
         total_minutes = 0
-        for activity, minutes in sorted(totals.items()):
+        # Sort by duration (descending)
+        for activity, minutes in sorted(totals.items(), key=lambda x: x[1], reverse=True):
             hours = minutes / 60
             lines.append(f"  {activity:<20} {hours:.1f}h")
             total_minutes += minutes
@@ -196,9 +209,10 @@ class TimeTrackingCLI:
                 totals[entry.activity] = entry.duration_minutes
         
         lines = [f"{month_start.strftime('%B %Y')}:"]
-        
+
         total_minutes = 0
-        for activity, minutes in sorted(totals.items()):
+        # Sort by duration (descending)
+        for activity, minutes in sorted(totals.items(), key=lambda x: x[1], reverse=True):
             hours = minutes / 60
             lines.append(f"  {activity:<20} {hours:.1f}h")
             total_minutes += minutes

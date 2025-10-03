@@ -37,8 +37,21 @@ class AddNoteCommand(SyncWarningMixin, Command):
     def execute(self, content: str, **kwargs) -> Any:
         """Add a new note"""
         note_id = self.note_manager.add_note(content)
-        dt = datetime.now()
-        print(f"✓ Note added [{dt.strftime('%H:%M')}]: {content}")
+
+        if note_id is None:
+            # Note was not created (command-only content)
+            print("✓ Command executed (no note created)")
+        else:
+            # Get the created note to show cleaned content
+            note = next((n for n in self.note_manager.notes if n.id == note_id), None)
+            dt = datetime.now()
+            if note:
+                # Show header if exists, otherwise show content
+                display_content = note.header if note.header else note.content
+                print(f"✓ Note added [{dt.strftime('%H:%M')}]: {display_content}")
+            else:
+                print(f"✓ Note added [{dt.strftime('%H:%M')}]")
+
         self.show_sync_warnings()
     
     def get_description(self) -> str:
@@ -167,19 +180,19 @@ class SyncNotesCommand(Command):
             if result.error:
                 print(f"Sync failed: {result.error}")
             else:
-                print(f"✓ Synced {len(result.new_notes)} notes from {provider}")
+                print(f"✓ Synced {len(result.new_messages)} notes from {provider}")
                 if result.unauthorized_attempts:
                     print(f"⚠️  {len(result.unauthorized_attempts)} unauthorized access attempts")
         else:
             results = self.sync_manager.sync_all_providers()
-            total_notes = sum(len(result.new_notes) for result in results.values())
+            total_notes = sum(len(result.new_messages) for result in results.values())
             print(f"✓ Synced {total_notes} notes from {len(results)} providers")
-            
+
             for name, result in results.items():
                 if result.error:
                     print(f"  {name}: Error - {result.error}")
-                elif result.new_notes:
-                    print(f"  {name}: {len(result.new_notes)} new notes")
+                elif result.new_messages:
+                    print(f"  {name}: {len(result.new_messages)} new notes")
     
     def get_description(self) -> str:
         return "Sync notes from configured providers"

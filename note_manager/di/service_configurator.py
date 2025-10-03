@@ -112,7 +112,7 @@ class ServiceConfigurator:
     def _create_plugin_manager(container: DIContainer) -> PluginManager:
         """Factory method to create plugin manager with registered plugins"""
         plugin_manager = PluginManager()
-        
+
         # Register time tracking plugin
         path_manager = container.get(PathManager)
         config_manager = TimeTrackingConfigManager(path_manager)
@@ -120,9 +120,12 @@ class ServiceConfigurator:
         window = config_manager.get_time_window()
         service = TimeTrackingService(storage, window)
         time_plugin = TimeTrackingPlugin(service)
-        
+
         plugin_manager.register_plugin(time_plugin)
-        
+
+        # Set as singleton instance for use in Note model
+        PluginManager.set_instance(plugin_manager)
+
         return plugin_manager
     
     @staticmethod
